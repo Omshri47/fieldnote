@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ season.crop_name }} season — Fieldnote{% endblock %}
+{% block content %}
+<section class="season-detail-shell shell">
+  <a class="text-link back-link" href="{{ url_for('seasons') }}">← All crop seasons</a>
+  <div class="season-detail-heading">
+    <div><div class="eyebrow"><span class="eyebrow-dot"></span> {{ 'ACTIVE CROP SEASON' if season.status == 'active' else 'COMPLETED CROP SEASON' }}</div><h1>{{ season.crop_name }}{% if season.variety %} <em>{{ season.variety }}</em>{% endif %}</h1><p>{{ season.field_name or 'Unnamed field' }}{% if season.area %} · {{ "%.2g"|format(season.area) }} {{ season.area_unit }}{% endif %} · Planted {{ season.planted_on }}</p></div>
+    <div class="season-action-links">
+      {% if season.status == 'active' %}<a class="button button-dark" href="{{ url_for('recognize', season_id=season.id) }}">⌕&nbsp; Scan for weeds</a><a class="button button-outline" href="#add-entry">＋&nbsp; Add field note</a>{% endif %}
+    </div>
+  </div>
+  <div class="season-stat-row">
+    <article><span>FIELD RECORDS</span><strong>{{ summary.entry_count or 0 }}</strong><small>photos and activities</small></article>
+    <article><span>WEED SCANS</span><strong>{{ summary.scan_count or 0 }}</strong><small>{{ summary.weeds_found or 0 }} likely weeds found</small></article>
+    <article><span>RECORDED COSTS</span><strong>{% if summary.total_cost %}{{ "%.2f"|format(summary.total_cost) }}{% else %}—{% endif %}</strong><small>sum of logged activity costs</small></article>
+    <article><span>{{ 'EXPECTED HARVEST' if season.status == 'active' else 'SEASON ENDED' }}</span><strong class="season-stat-date">{{ season.expected_harvest_on if season.status == 'active' else season.completed_on or '—' }}</strong><small>{% if season.status == 'completed' and season.harvest_quantity is not none %}{{ "%.6g"|format(season.harvest_quantity) }} {{ season.harvest_unit }} recorded{% else %}{{ season.harvest_quantity or 'Plan and record your harvest' }}{% endif %}</small></article>
+  </div>
+  {% if season.opening_notes %}<div class="season-opening-note"><span>STARTING NOTES</span><p>{{ season.opening_notes }}</p></div>{% endif %}
+  <div class="season-body-grid">
+    <section class="timeline-section">
+      <div class="season-section-heading"><div><div class="eyebrow">PLANTING TO HARVEST</div><h2>Field timeline</h2></div><span>{{ entries|length }} {{ 'entry' if entries|length == 1 else 'entries' }}</span></div>
+      {% if entries %}
+      <div class="crop-timeline">
+        {% for entry in entries %}
+        <article class="timeline-entry">
+          <span class="timeline-marker marker-{{ entry.entry_type }}"></span>
+          <div class="timeline-entry-card">
+            <div class="timeline-entry-meta"><span>{{ entry.entry_date }}</span><span class="timeline-kind">{{ 'WEED SCAN' if entry.entry_type == 'weed_scan' else entry_types.get(entry.entry_type, entry.entry_type|replace('_',' ')|title) }}</span></div>
+            <h3>{{ entry.title }}</h3>
+            {% if entry.notes %}<p>{{ entry.notes }}</p>{% endif %}
+            {% if entry.weed_count is not none %}<div class="scan-timeline-result"><strong>{{ entry.weed_count }}</strong> likely {{ 'weed' if entry.weed_count == 1 else 'weeds' }} highlighted <a href="{{ url_for('crop_entry_image', entry_id=entry.id) }}">View scan ↗</a></div>{% endif %}
+            {% if entry.quantity is not none %}<div class="entry-facts"><span>{{ "%.6g"|format(entry.quantity) }} {{ entry.quantity_unit }}</span></div>{% endif %}
+            {% if entry.cost is not none %}<div class="entry-facts"><span>Cost recorded: {{ "%.2f"|format(entry.cost) }}</span></div>{% endif %}
+            {% if entry.image_name %}<a class="timeline-image-link" href="{{ url_for('crop_entry_image', entry_id=entry.id) }}"><img src="{{ url_for('crop_entry_image', entry_id=entry.id) }}" alt="Photo attached to {{ entry.title }}"><span>Open photo ↗</span></a>{% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty-state"><h3>Your timeline starts here.</h3><p>Add a growth note, field activity or photo to build this crop’s record.</p></div>{% endif %}
+    </section>
+    <aside class="season-tools-column">
+      {% if season.status == 'active' %}
+      <section class="season-tool-card" id="add-entry">
+        <div class="eyebrow">KEEP THE RECORD GOING</div><h2>Add a field note</h2><p>Record the work and what you see as the crop grows.</p>
+        <form method="post" action="{{ url_for('add_season_entry', season_id=season.id) }}" enctype="multipart/form-data" class="season-entry-form">
+          <label for="entry_type">Activity</label><select id="entry_type" name="entry_type" required>{% for value,label in entry_types.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+          <label for="title">Title</label><input id="title" name="title" maxlength="120" placeholder="Short note title">
+          <label for="entry_date">Date</label><input id="entry_date" name="entry_date" type="date" value="{{ today }}" required>
+          <label for="notes">Notes</label><textarea id="notes" name="notes" rows="3" maxlength="3000" placeholder="What happened in the field?"></textarea>
+          <div class="entry-number-row"><div><label for="cost">Cost</label><input id="cost" name="cost" type="number" min="0" step="any" placeholder="Optional"></div><div><label for="quantity">Amount</label><input id="quantity" name="quantity" type="number" min="0" step="any" placeholder="Optional"></div></div>
+          <label for="quantity_unit">Amount unit</label><input id="quantity_unit" name="quantity_unit" maxlength="40" placeholder="e.g. kg, bags, mm">
+          <label for="entry-image">Field photo <span class="optional-label">Optional · max 12 MB</span></label><input id="entry-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+          <button class="button button-dark" type="submit">Save to timeline <span>↗</span></button>
+        </form>
+      </section>
+      <details class="season-tool-card complete-season-card">
+        <summary><span class="eyebrow">AT THE END OF THE SEASON</span><strong>Record harvest &amp; close season</strong><small>Keep the whole crop cycle together, including yield and a final photo.</small></summary>
+        <form method="post" action="{{ url_for('complete_season', season_id=season.id) }}" enctype="multipart/form-data" class="season-entry-form">
+          <label for="completed_on">Season end date</label><input id="completed_on" name="completed_on" type="date" value="{{ today }}" min="{{ season.planted_on }}" required>
+          <div class="entry-number-row"><div><label for="harvest_quantity">Harvest amount</label><input id="harvest_quantity" name="harvest_quantity" type="number" min="0" step="any" placeholder="Optional"></div><div><label for="harvest_unit">Unit</label><input id="harvest_unit" name="harvest_unit" maxlength="40" placeholder="e.g. kg"></div></div>
+          <label for="closing_notes">Final notes</label><textarea id="closing_notes" name="closing_notes" rows="3" maxlength="3000" placeholder="Yield quality, lessons learned or final condition."></textarea>
+          <label for="harvest-image">Harvest photo <span class="optional-label">Optional</span></label><input id="harvest-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+          <button class="button button-dark" type="submit">Complete crop season</button>
+        </form>
+      </details>
+      {% else %}
+      <section class="season-tool-card completed-banner"><div class="eyebrow">SEASON COMPLETE</div><h2>Harvest record saved.</h2><p>This season is read-only. Your photos and field timeline remain available here.</p>{% if season.closing_notes %}<div class="season-closing-note">{{ season.closing_notes }}</div>{% endif %}</section>
+      {% endif %}
+      <a class="season-weed-link" href="{{ url_for('recognize', season_id=season.id) }}"><span>⌕</span><div><strong>Weed management is central.</strong><small>Review the weed detector and saved crop scans.</small></div><b>↗</b></a>
+    </aside>
+  </div>
+</section>
+{% endblock %}
