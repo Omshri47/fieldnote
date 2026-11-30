@@ -1,0 +1,23 @@
+<%- include('partials/header', { pageTitle: 'Your field overview — Fieldnote' }) %>
+<section class="dashboard-shell shell">
+  <div class="dashboard-welcome"><div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR FIELDNOTE</div><h1>A good day to<br><em>take a closer look.</em></h1><p>Welcome back, <%= user.name %>. What have you spotted in the field?</p></div><a class="button button-dark" href="/recognize">＋&nbsp; New identification</a></div>
+  <% if (!modelReady) { %><div class="model-notice"><span>✳</span><div><strong>Your workspace is ready.</strong> Run the notebook’s training and export cells to create the model needed for image recognition. See <a href="/recognize">the identification page</a> for setup details.</div></div><% } %>
+  <div class="stats-row">
+    <article class="stat-card"><span class="stat-label">FIELD OBSERVATIONS</span><span class="stat-value"><%= detections.length %><small> recent</small></span><span class="stat-note">Your latest eight identifications</span></article>
+    <article class="stat-card stat-card-green"><span class="stat-label">READY WHEN YOU ARE</span><span class="stat-value">✳</span><span class="stat-note">Upload a photo to get started</span></article>
+    <article class="stat-card stat-card-cream"><span class="stat-label">YOUR ACCOUNT</span><span class="stat-value stat-email"><%= user.email %></span><span class="stat-note">Private to your account</span></article>
+  </div>
+  <div class="history-heading season-dashboard-heading"><div><div class="eyebrow">PLANTING THROUGH HARVEST</div><h2>Crop seasons</h2></div><a class="text-link" href="/seasons/new">＋ Start a crop season</a></div>
+  <% if (seasons && seasons.length > 0) { %>
+  <div class="season-card-grid season-card-grid-dashboard"><% for (const season of seasons) { %><a class="season-card" href="/seasons/<%= season.id %>"><div class="season-card-top"><span class="season-crop-icon">✳</span><span class="status-pill status-<%= season.status %>"><%= season.status === 'active' ? 'IN PROGRESS' : 'COMPLETED' %></span></div><h3><%= season.crop_name %></h3><p class="season-card-subtitle"><% if (season.variety) { %><%= season.variety %> · <% } %><%= season.field_name || 'Field not named' %></p><div class="season-card-dates"><span>PLANTED <strong><%= season.planted_on %></strong></span><span><%= season.entry_count %> notes</span></div></a><% } %></div>
+  <% } else { %>
+  <div class="season-prompt"><div><strong>Track a crop from its first field note to harvest.</strong><p>Add planting details, growth photos, activity costs and weed scans in one season timeline.</p></div><a class="button button-outline" href="/seasons/new">Start your first season ↗</a></div>
+  <% } %>
+  <div class="history-heading"><div><div class="eyebrow">WEED DETECTION JOURNAL</div><h2>Recent observations</h2></div><a class="text-link" href="/recognize">Identify a weed <span>↗</span></a></div>
+  <% if (detections && detections.length > 0) { %>
+  <div class="history-grid"><% for (const item of detections) { %><a class="history-card" href="/detection/<%= item.id %>/image"><img src="/detection/<%= item.id %>/image" alt="Annotated image from your observation"><div class="history-card-info"><div><strong><%= item.weed_count %> <%= item.weed_count === 1 ? 'weed' : 'weeds' %> found</strong><span><%= item.image_name.slice(0, 14) %></span></div><time><%= item.created_at.slice(0, 10) %></time></div></a><% } %></div>
+  <% } else { %>
+  <div class="empty-state"><div class="empty-illustration"><span>✳</span><i>⌕</i></div><h3>Your field journal is a blank page.</h3><p>Start with a photo. Your analyzed images will be saved here for you.</p><a class="button button-outline" href="/recognize">Make your first observation <span>↗</span></a></div>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

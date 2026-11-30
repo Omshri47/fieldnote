@@ -19,11 +19,13 @@
   function selectFile(file) {
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      window.alert("Please choose a JPG, PNG, or WebP image.");
+      resultTitle.textContent = "Unsupported image format.";
+      resultContent.innerHTML = '<div class="result-error"><span>✳</span><p>Please choose a JPG, PNG, or WebP image.</p></div>';
       return;
     }
     if (file.size > 12 * 1024 * 1024) {
-      window.alert("Please choose an image smaller than 12 MB.");
+      resultTitle.textContent = "Image is too large.";
+      resultContent.innerHTML = '<div class="result-error"><span>✳</span><p>Please choose an image smaller than 12 MB.</p></div>';
       return;
     }
     if (objectUrl) URL.revokeObjectURL(objectUrl);

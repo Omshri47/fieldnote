@@ -1,9 +1,7 @@
-{% extends "base.html" %}
-{% block title %}Identify weeds — Fieldnote{% endblock %}
-{% block content %}
+<%- include('partials/header', { pageTitle: 'Identify weeds — Fieldnote' }) %>
 <section class="recognize-shell shell">
-  <div class="recognize-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> FIELD IDENTIFICATION</div><h1>Take a closer<br><em>look.</em></h1><p>Upload a field photo and we’ll highlight likely weeds for you to review.</p></div><a class="text-link" href="{{ url_for('dashboard') }}">← Back to overview</a></div>
-  {% if not model_ready %}<div class="model-notice"><span>✳</span><div><strong>Live recognition needs the trained checkpoint.</strong> The notebook contains example results, but its <code>best.pt</code> file is not included. Run the training and export cells in <code>major-project-phase-1-weed-detection.ipynb</code>, then copy <code>models/best.pt</code> into this app’s project folder and restart the server. The verified notebook example below is available meanwhile.</div></div>{% endif %}
+  <div class="recognize-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> FIELD IDENTIFICATION</div><h1>Take a closer<br><em>look.</em></h1><p>Upload a field photo and we’ll highlight likely weeds for you to review.</p></div><a class="text-link" href="/dashboard">← Back to overview</a></div>
+  <% if (!modelReady) { %><div class="model-notice"><span>✳</span><div><strong>Live recognition needs the trained checkpoint.</strong> The notebook contains example results, but its <code>best.pt</code> file is not included. Run the training and export cells in <code>major-project-phase-1-weed-detection.ipynb</code>, then copy <code>models/best.pt</code> into this app’s project folder and restart the server. The verified notebook example below is available meanwhile.</div></div><% } %>
   <div class="recognize-grid">
     <form class="upload-card" id="recognition-form">
       <label class="dropzone" id="dropzone" for="image-input">
@@ -13,14 +11,14 @@
       </label>
       <div class="preview-wrap" id="preview-wrap" hidden><img id="image-preview" alt="Selected field photo"><button class="remove-image" id="remove-image" type="button" aria-label="Remove selected image">×</button><span class="preview-name" id="preview-name"></span></div>
       <div class="confidence-control"><div class="confidence-label"><label for="confidence">Detection sensitivity</label><span><b id="confidence-value">25</b>%</span></div><input type="range" id="confidence" name="confidence" min="5" max="95" value="25"><div class="range-ends"><span>More detections</span><span>Higher certainty</span></div></div>
-      {% if active_seasons %}<div class="scan-season-select"><label for="season_id">Add this weed scan to a crop season</label><select id="season_id" name="season_id"><option value="">No crop season selected</option>{% for season in active_seasons %}<option value="{{ season.id }}" {% if request.args.get('season_id') == season.id|string %}selected{% endif %}>{{ season.crop_name }}{% if season.field_name %} · {{ season.field_name }}{% endif %}</option>{% endfor %}</select><span>Scans saved to a season become part of its crop timeline.</span></div>{% endif %}
+      <% if (activeSeasons && activeSeasons.length > 0) { %><div class="scan-season-select"><label for="season_id">Add this weed scan to a crop season</label><select id="season_id" name="season_id"><option value="">No crop season selected</option><% for (const season of activeSeasons) { %><option value="<%= season.id %>" <%= selectedSeasonId === String(season.id) ? 'selected' : '' %>><%= season.crop_name %><% if (season.field_name) { %> · <%= season.field_name %><% } %></option><% } %></select><span>Scans saved to a season become part of its crop timeline.</span></div><% } %>
       <button class="button button-dark analyze-button" type="submit" id="analyze-button" disabled>Analyze this photo <span>↗</span></button>
       <p class="upload-footnote"><span>✳</span> Results are a helpful starting point, not a substitute for expert advice.</p>
     </form>
     <aside class="result-card" id="result-card" aria-live="polite">
       <div class="result-top"><div><div class="eyebrow">YOUR RESULTS</div><h2 id="result-title">A field in focus.</h2></div><span class="result-spark">✳</span></div>
       <div class="result-content" id="result-content"><div class="result-placeholder"><div class="focus-frame"><span>✳</span></div><p>Your analyzed image will appear here, with likely weeds highlighted.</p></div></div>
-      <div class="result-footer" id="result-footer"><span><i class="live-dot"></i> READY WHEN YOU ARE</span><a href="{{ url_for('dashboard') }}">View journal ↗</a></div>
+      <div class="result-footer" id="result-footer"><span><i class="live-dot"></i> READY WHEN YOU ARE</span><a href="/dashboard">View journal ↗</a></div>
     </aside>
   </div>
   <section class="notebook-example" aria-labelledby="notebook-example-title">
@@ -30,7 +28,7 @@
     </div>
     <div class="notebook-example-body">
       <figure class="notebook-example-figure">
-        <img src="{{ url_for('static', filename='notebook-weed-example.jpg') }}" alt="Annotated sample image saved from the notebook's weed-detection inference">
+        <img src="/static/notebook-weed-example.jpg" alt="Annotated sample image saved from the notebook's weed-detection inference">
         <figcaption>Annotated sample saved by notebook inference cell 14.</figcaption>
       </figure>
       <div class="notebook-metrics">
@@ -47,5 +45,4 @@
   </section>
   <div class="tips-row"><span class="tips-icon">✳</span><div><strong>A small tip for a better look</strong><p>Get close enough to see the leaves, use natural light, and try to keep the plant in focus.</p></div></div>
 </section>
-{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='recognize.js') }}" defer></script>{% endblock %}
+<%- include('partials/footer', { pageScript: '/static/recognize.js' }) %>

@@ -1,0 +1,28 @@
+<%- include('partials/header', { pageTitle: (mode === 'register' ? 'Create account' : 'Sign in') + ' — Fieldnote' }) %>
+<section class="auth-shell">
+  <div class="auth-art">
+    <div class="auth-art-photo"></div>
+    <div class="auth-art-overlay"></div>
+    <div class="auth-art-copy"><span class="eyebrow eyebrow-light">A LITTLE MORE CLARITY</span><h2>Good things<br>grow when<br>we <em>notice.</em></h2><p>Take a closer look at your field, one photo at a time.</p></div>
+    <div class="auth-art-stamp">FIELD<br>NOTES<br><span>✳</span></div>
+  </div>
+  <div class="auth-panel">
+    <div class="auth-form-wrap">
+      <div class="eyebrow"><%= mode === 'register' ? 'YOUR FIELDNOTE ACCOUNT' : 'WELCOME BACK' %></div>
+      <h1><%= mode === 'register' ? 'Let’s get growing.' : 'Good to see you.' %></h1>
+      <p class="auth-intro"><%= mode === 'register' ? 'Create an account to save your field observations.' : 'Sign in to continue to your field overview.' %></p>
+      <form method="post" class="auth-form">
+        <% if (mode === 'register') { %>
+        <label for="name">Your name</label><input id="name" name="name" type="text" autocomplete="name" placeholder="e.g. Jamie Green" maxlength="80" required>
+        <% } %>
+        <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        <div class="label-row"><label for="password">Password</label><% if (mode === 'register') { %><span>8 characters minimum</span><% } %></div>
+        <input id="password" name="password" type="password" autocomplete="<%= mode === 'register' ? 'new-password' : 'current-password' %>" minlength="<%= mode === 'register' ? 8 : 1 %>" placeholder="••••••••" required>
+        <button class="button button-dark auth-submit" type="submit"><%= mode === 'register' ? 'Create account' : 'Sign in' %> <span aria-hidden="true">↗</span></button>
+      </form>
+      <p class="auth-switch"><%= mode === 'register' ? 'Already have an account?' : 'New to Fieldnote?' %> <a href="<%= mode === 'register' ? '/login' : '/register' %>"><%= mode === 'register' ? 'Sign in' : 'Create an account' %></a></p>
+      <div class="auth-privacy"><span>✳</span> Your field notes are yours. We keep your account private.</div>
+    </div>
+  </div>
+</section>
+<%- include('partials/footer') %>

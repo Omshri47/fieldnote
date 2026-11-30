@@ -1,0 +1,5 @@
+{
+  "name": "Fieldnote",
+  "description": "A field journal and crop season tracker with weed identification support.",
+  "requestFramePermissions": []
+}
