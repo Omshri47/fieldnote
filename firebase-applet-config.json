@@ -1,0 +1,12 @@
+{
+  "projectId": "healthcare-chatbot-dev",
+  "appId": "1:860998622451:web:db30206892e8bb870fab86",
+  "apiKey": "AIzaSyB1IKh63f8QwmXoXxBZ5PJP95RbPPfZh0U",
+  "authDomain": "healthcare-chatbot-dev.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-fieldnote-1796d422-42a9-46a8-bbc8-c19262c38c46",
+  "storageBucket": "healthcare-chatbot-dev.firebasestorage.app",
+  "messagingSenderId": "860998622451",
+  "measurementId": "",
+  "oAuthClientId": "860998622451-qibo7svq5tnqr1algqbnllcfdkc003oj.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}

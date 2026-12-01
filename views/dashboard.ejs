@@ -1,23 +1,106 @@
-<%- include('partials/header', { pageTitle: 'Your field overview — Fieldnote' }) %>
+<%- include('partials/header', { pageTitle: t.nav.dashboard + ' — Fieldnote' }) %>
 <section class="dashboard-shell shell">
-  <div class="dashboard-welcome"><div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR FIELDNOTE</div><h1>A good day to<br><em>take a closer look.</em></h1><p>Welcome back, <%= user.name %>. What have you spotted in the field?</p></div><a class="button button-dark" href="/recognize">＋&nbsp; New identification</a></div>
-  <% if (!modelReady) { %><div class="model-notice"><span>✳</span><div><strong>Your workspace is ready.</strong> Run the notebook’s training and export cells to create the model needed for image recognition. See <a href="/recognize">the identification page</a> for setup details.</div></div><% } %>
-  <div class="stats-row">
-    <article class="stat-card"><span class="stat-label">FIELD OBSERVATIONS</span><span class="stat-value"><%= detections.length %><small> recent</small></span><span class="stat-note">Your latest eight identifications</span></article>
-    <article class="stat-card stat-card-green"><span class="stat-label">READY WHEN YOU ARE</span><span class="stat-value">✳</span><span class="stat-note">Upload a photo to get started</span></article>
-    <article class="stat-card stat-card-cream"><span class="stat-label">YOUR ACCOUNT</span><span class="stat-value stat-email"><%= user.email %></span><span class="stat-note">Private to your account</span></article>
+  <div class="dashboard-welcome">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span> <%= t.dashboard.eyebrow %></div>
+      <h1><%= t.dashboard.headlineTop %><br><em><%= t.dashboard.headlineEm %></em></h1>
+      <p><%= t.dashboard.welcomePrefix %> <%= user.name %><% if (user.state || user.farm_name) { %> · <%= [user.farm_name, user.district, user.state].filter(Boolean).join(', ') %><% } %>.</p>
+    </div>
+    <div class="dashboard-welcome-actions">
+      <a class="button button-outline" href="/studio">✳&nbsp; <%= t.dashboard.statStudioLink %></a>
+      <a class="button button-dark" href="#quick-analyze">＋&nbsp; <%= t.dashboard.quickAnalyzeBtn %></a>
+    </div>
   </div>
-  <div class="history-heading season-dashboard-heading"><div><div class="eyebrow">PLANTING THROUGH HARVEST</div><h2>Crop seasons</h2></div><a class="text-link" href="/seasons/new">＋ Start a crop season</a></div>
+
+  <div class="stats-row stats-row-4">
+    <article class="stat-card">
+      <span class="stat-label"><%= t.dashboard.statObservations %></span>
+      <span class="stat-value tabular-nums"><%= detections.length %></span>
+      <span class="stat-note"><a href="/recognize"><%= t.nav.identify %> ↗</a></span>
+    </article>
+    <article class="stat-card stat-card-green">
+      <span class="stat-label"><%= t.dashboard.statActiveSeasons %></span>
+      <span class="stat-value tabular-nums"><%= activeSeasons.length %></span>
+      <span class="stat-note"><a href="/seasons"><%= t.nav.journal %> ↗</a></span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label"><%= t.dashboard.statTotalCost %></span>
+      <span class="stat-value tabular-nums">₹<%= totalCost.toFixed(0) %></span>
+      <span class="stat-note"><a href="/profile"><%= t.nav.profile %> ↗</a></span>
+    </article>
+    <article class="stat-card stat-card-cream">
+      <span class="stat-label"><%= t.dashboard.statWeedsLogged %></span>
+      <span class="stat-value tabular-nums"><%= totalWeeds %></span>
+      <span class="stat-note"><a href="/studio"><%= t.nav.studio %> (<%= studioCount %>) ↗</a></span>
+    </article>
+  </div>
+
+  <section class="advisory-panel" aria-labelledby="advisory-heading">
+    <div class="advisory-panel-top">
+      <div>
+        <div class="eyebrow"><%= t.dashboard.searchEyebrow %></div>
+        <h2 id="advisory-heading"><%= t.dashboard.searchTitle %></h2>
+        <p><%= t.dashboard.searchSubtitle %></p>
+      </div>
+      <span class="advisory-lang-note"><%= languages.find(l => l.code === lang)?.nativeName || 'English' %></span>
+    </div>
+    <form class="advisory-search-form" id="search-advisory-form">
+      <input
+        id="advisory-query"
+        type="text"
+        maxlength="500"
+        placeholder="<%= t.dashboard.searchPlaceholder %>"
+        required
+      >
+      <button class="button button-dark" type="submit" id="advisory-submit"><%= t.dashboard.searchBtn %> <span>↗</span></button>
+    </form>
+    <div class="advisory-presets">
+      <button type="button" class="preset-btn" data-search-preset="Current Kharif & Rabi MSP rates and wheat yellow rust ICAR advisory in India">Wheat rust &amp; MSP</button>
+      <button type="button" class="preset-btn" data-search-preset="Integrated weed management for Parthenium (Gajar Ghas) in Indian farms">Parthenium weed control</button>
+      <button type="button" class="preset-btn" data-search-preset="PM-KISAN & drip irrigation subsidy guidelines in India 2026">Drip irrigation subsidy</button>
+      <button type="button" class="preset-btn" data-search-preset="Best organic mulching and weed suppression methods for paddy and cotton in India">Organic weed control</button>
+    </div>
+    <div class="advisory-result" id="advisory-result" hidden></div>
+  </section>
+
+  <div class="history-heading" id="quick-analyze">
+    <div><div class="eyebrow"><%= t.dashboard.quickIdentifyEyebrow %></div><h2><%= t.dashboard.quickIdentifyTitle %></h2></div>
+    <a class="text-link" href="/recognize"><%= t.dashboard.fullWorkspace %> <span>↗</span></a>
+  </div>
+  <div class="recognize-grid dashboard-recognize-grid">
+    <form class="upload-card" id="recognition-form">
+      <label class="dropzone" id="dropzone" for="image-input">
+        <input id="image-input" type="file" name="image" accept="image/jpeg,image/png,image/webp" hidden>
+        <div class="upload-art"><span class="upload-sun">✳</span><span class="upload-hill hill-back"></span><span class="upload-hill hill-front"></span><span class="upload-flower">✿</span></div>
+        <span class="drop-title" id="drop-title"><%= t.recognize.dropTitle %></span><span class="drop-subtitle" id="drop-subtitle"><%= t.recognize.dropSubtitle %></span><span class="drop-types"><%= t.recognize.dropTypes %></span>
+      </label>
+      <div class="preview-wrap" id="preview-wrap" hidden><img id="image-preview" alt="Selected field photo"><button class="remove-image" id="remove-image" type="button" aria-label="Remove selected image">×</button><span class="preview-name" id="preview-name"></span></div>
+      <div class="confidence-control"><div class="confidence-label"><label for="confidence"><%= t.recognize.sensitivity %></label><span><b id="confidence-value">25</b>%</span></div><input type="range" id="confidence" name="confidence" min="5" max="95" value="25"><div class="range-ends"><span><%= t.recognize.moreDetections %></span><span><%= t.recognize.higherCertainty %></span></div></div>
+      <% if (activeSeasons && activeSeasons.length > 0) { %><div class="scan-season-select"><label for="season_id"><%= t.recognize.attachSeason %></label><select id="season_id" name="season_id"><option value=""><%= t.recognize.noSeason %></option><% for (const season of activeSeasons) { %><option value="<%= season.id %>"><%= season.crop_name %><% if (season.field_name) { %> · <%= season.field_name %><% } %></option><% } %></select><span>Scans saved to a season become part of its crop timeline.</span></div><% } %>
+      <div class="analyze-actions-row">
+        <button class="button button-dark analyze-button" type="submit" id="analyze-button" disabled><%= t.recognize.analyzeBtn %> <span>↗</span></button>
+        <button class="button button-outline sample-analyze-btn" type="button" id="use-sample-photo"><%= t.recognize.sampleBtn %> ✳</button>
+      </div>
+      <p class="upload-footnote"><span>✳</span> Results are saved automatically to your recent observations below.</p>
+    </form>
+    <aside class="result-card" id="result-card" aria-live="polite">
+      <div class="result-top"><div><div class="eyebrow"><%= t.recognize.resultsEyebrow %></div><h2 id="result-title"><%= t.recognize.resultsWaiting %></h2></div><span class="result-spark">✳</span></div>
+      <div class="result-content" id="result-content"><div class="result-placeholder"><div class="focus-frame"><span>✳</span></div><p>Drop a photo or try the sample field photo to start weed analysis right away.</p></div></div>
+      <div class="result-footer" id="result-footer"><span><i class="live-dot"></i> READY WHEN YOU ARE</span><a href="/recognize"><%= t.dashboard.fullWorkspace %> ↗</a></div>
+    </aside>
+  </div>
+
+  <div class="history-heading season-dashboard-heading"><div><div class="eyebrow"><%= t.dashboard.seasonsEyebrow %></div><h2><%= t.dashboard.seasonsTitle %></h2></div><a class="text-link" href="/seasons/new">＋ <%= t.dashboard.startSeason %></a></div>
   <% if (seasons && seasons.length > 0) { %>
-  <div class="season-card-grid season-card-grid-dashboard"><% for (const season of seasons) { %><a class="season-card" href="/seasons/<%= season.id %>"><div class="season-card-top"><span class="season-crop-icon">✳</span><span class="status-pill status-<%= season.status %>"><%= season.status === 'active' ? 'IN PROGRESS' : 'COMPLETED' %></span></div><h3><%= season.crop_name %></h3><p class="season-card-subtitle"><% if (season.variety) { %><%= season.variety %> · <% } %><%= season.field_name || 'Field not named' %></p><div class="season-card-dates"><span>PLANTED <strong><%= season.planted_on %></strong></span><span><%= season.entry_count %> notes</span></div></a><% } %></div>
+  <div class="season-card-grid season-card-grid-dashboard"><% for (const season of seasons) { %><a class="season-card" href="/seasons/<%= season.id %>"><div class="season-card-top"><span class="season-crop-icon">✳</span><span class="status-pill status-<%= season.status %>"><%= season.status === 'active' ? t.seasons.inProgress : t.seasons.completed %></span></div><h3><%= season.crop_name %></h3><p class="season-card-subtitle"><% if (season.variety) { %><%= season.variety %> · <% } %><%= season.field_name || 'Field not named' %></p><div class="season-card-dates"><span><%= t.seasons.planted %> <strong><%= season.planted_on %></strong></span><span><%= season.entry_count %> notes</span></div></a><% } %></div>
   <% } else { %>
-  <div class="season-prompt"><div><strong>Track a crop from its first field note to harvest.</strong><p>Add planting details, growth photos, activity costs and weed scans in one season timeline.</p></div><a class="button button-outline" href="/seasons/new">Start your first season ↗</a></div>
+  <div class="season-prompt"><div><strong>Track a crop from its first field note to harvest.</strong><p>Add planting details, growth photos, activity costs and weed scans in one season timeline.</p></div><a class="button button-outline" href="/seasons/new"><%= t.dashboard.startSeason %> ↗</a></div>
   <% } %>
-  <div class="history-heading"><div><div class="eyebrow">WEED DETECTION JOURNAL</div><h2>Recent observations</h2></div><a class="text-link" href="/recognize">Identify a weed <span>↗</span></a></div>
+  <div class="history-heading"><div><div class="eyebrow"><%= t.dashboard.recentEyebrow %></div><h2><%= t.dashboard.recentTitle %></h2></div><a class="text-link" href="/recognize"><%= t.dashboard.identifyWeed %> <span>↗</span></a></div>
   <% if (detections && detections.length > 0) { %>
-  <div class="history-grid"><% for (const item of detections) { %><a class="history-card" href="/detection/<%= item.id %>/image"><img src="/detection/<%= item.id %>/image" alt="Annotated image from your observation"><div class="history-card-info"><div><strong><%= item.weed_count %> <%= item.weed_count === 1 ? 'weed' : 'weeds' %> found</strong><span><%= item.image_name.slice(0, 14) %></span></div><time><%= item.created_at.slice(0, 10) %></time></div></a><% } %></div>
+  <div class="history-grid"><% for (const item of detections) { %><a class="history-card" href="/detection/<%= item.id %>/image" target="_blank" rel="noopener"><img src="/detection/<%= item.id %>/image" alt="Annotated image from your observation"><div class="history-card-info"><div><strong><%= item.weed_count %> <%= item.weed_count === 1 ? 'weed' : 'weeds' %> found</strong><span><%= item.identified_weeds && item.identified_weeds.length ? item.identified_weeds.slice(0, 2).join(', ') : item.image_name.slice(0, 18) %></span></div><time><%= item.created_at.slice(0, 10) %></time></div></a><% } %></div>
   <% } else { %>
-  <div class="empty-state"><div class="empty-illustration"><span>✳</span><i>⌕</i></div><h3>Your field journal is a blank page.</h3><p>Start with a photo. Your analyzed images will be saved here for you.</p><a class="button button-outline" href="/recognize">Make your first observation <span>↗</span></a></div>
+  <div class="empty-state"><div class="empty-illustration"><span>✳</span><i>⌕</i></div><h3><%= t.dashboard.emptyTitle %></h3><p><%= t.dashboard.emptyDesc %></p><a class="button button-outline" href="/recognize"><%= t.dashboard.emptyCta %> <span>↗</span></a></div>
   <% } %>
 </section>
-<%- include('partials/footer') %>
+<%- include('partials/footer', { pageScript: '/static/recognize.js' }) %>

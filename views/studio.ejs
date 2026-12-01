@@ -1,0 +1,136 @@
+<%- include('partials/header', { pageTitle: t.nav.studio + ' — Fieldnote' }) %>
+<section class="recognize-shell shell">
+  <div class="recognize-heading">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span> <%= t.studio.eyebrow %></div>
+      <h1><%= t.studio.titleTop %><br><em><%= t.studio.titleEm %></em></h1>
+      <p><%= t.studio.subtitle %></p>
+    </div>
+    <a class="text-link" href="/dashboard">← <%= t.nav.dashboard %></a>
+  </div>
+
+  <div class="recognize-grid">
+    <form class="upload-card studio-form-card" id="studio-form">
+      <input type="hidden" id="studio-mode" name="mode" value="create">
+      <div class="studio-mode-tabs" role="group" aria-label="Studio mode">
+        <button type="button" class="studio-mode-btn is-active" data-studio-mode="create" aria-pressed="true"><%= t.studio.modeCreate %></button>
+        <button type="button" class="studio-mode-btn" data-studio-mode="edit" aria-pressed="false"><%= t.studio.modeEdit %></button>
+      </div>
+
+      <div id="studio-upload-wrap" class="studio-upload-wrap" hidden>
+        <label for="studio-image-input" class="studio-field-label"><%= t.studio.uploadLabel %></label>
+        <input id="studio-image-input" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="studio-file-input">
+        <div id="studio-upload-preview-wrap" class="studio-upload-preview-wrap" hidden>
+          <img id="studio-upload-preview" alt="Source photo selected for editing">
+        </div>
+        <% if (recentScans && recentScans.length > 0) { %>
+        <div class="studio-recent-picks">
+          <span>Or load a recent field scan:</span>
+          <div class="studio-pick-row">
+            <% for (const scan of recentScans) { %>
+              <button type="button" class="preset-btn" data-use-observation-url="/detection/<%= scan.id %>/image"><%= scan.image_name.slice(0, 18) %></button>
+            <% } %>
+          </div>
+        </div>
+        <% } %>
+      </div>
+
+      <div class="form-field studio-prompt-field">
+        <label
+          id="studio-prompt-label"
+          for="studio-prompt"
+          data-create-label="<%= t.studio.promptLabelCreate %>"
+          data-edit-label="<%= t.studio.promptLabelEdit %>"
+        ><%= t.studio.promptLabelCreate %></label>
+        <textarea
+          id="studio-prompt"
+          name="prompt"
+          rows="4"
+          maxlength="1000"
+          data-create-placeholder="<%= t.studio.promptPlaceholderCreate %>"
+          data-edit-placeholder="<%= t.studio.promptPlaceholderEdit %>"
+          placeholder="<%= t.studio.promptPlaceholderCreate %>"
+          required
+        ></textarea>
+      </div>
+
+      <div class="studio-presets">
+        <span class="studio-presets-title"><%= t.studio.presetsLabel %></span>
+        <div class="advisory-presets">
+          <button type="button" class="preset-btn" data-studio-preset="Clean botanical comparison chart showing Parthenium hysterophorus weed vs marigold crop leaf structure on a neutral cream field sheet">Parthenium vs crop guide</button>
+          <button type="button" class="preset-btn" data-studio-preset="Top-down agricultural layout diagram of drip irrigation pipes and raised vegetable beds for an Indian Kharif farm">Drip irrigation layout</button>
+          <button type="button" class="preset-btn" data-studio-preset="Healthy golden wheat field in Punjab at sunrise with crisp terraced irrigation channels, editorial photography">Wheat harvest visual</button>
+        </div>
+      </div>
+
+      <div class="studio-options-row">
+        <div class="form-field">
+          <label for="studio-aspect"><%= t.studio.aspectRatioLabel %></label>
+          <select id="studio-aspect" name="aspectRatio">
+            <option value="1:1">1:1 Square</option>
+            <option value="4:3" selected>4:3 Field card</option>
+            <option value="16:9">16:9 Landscape</option>
+            <option value="3:4">3:4 Portrait</option>
+            <option value="9:16">9:16 Mobile vertical</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="studio-size"><%= t.studio.resolutionLabel %></label>
+          <select id="studio-size" name="imageSize">
+            <option value="1K" selected>1K Standard</option>
+            <option value="2K">2K High detail</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="studio-checkbox">
+        <input type="checkbox" id="studio-grounding" name="useSearch">
+        <span><%= t.studio.groundingToggle %></span>
+      </label>
+
+      <button
+        class="button button-dark analyze-button"
+        type="submit"
+        id="studio-submit"
+        data-create-label="<%= t.studio.generateBtn %>"
+        data-edit-label="<%= t.studio.editBtn %>"
+      >
+        <span data-btn-label><%= t.studio.generateBtn %></span> <span aria-hidden="true">↗</span>
+      </button>
+    </form>
+
+    <aside class="result-card" aria-live="polite">
+      <div class="result-top">
+        <div><div class="eyebrow"><%= t.studio.resultEyebrow %></div><h2>gemini-nano-banana-2.1</h2></div>
+        <span class="result-spark">✳</span>
+      </div>
+      <div class="result-content" id="studio-output-content">
+        <div class="result-placeholder">
+          <div class="focus-frame"><span>✳</span></div>
+          <p><%= t.studio.resultEmpty %></p>
+        </div>
+      </div>
+      <div class="result-footer" id="studio-output-footer" hidden></div>
+    </aside>
+  </div>
+
+  <div class="history-heading studio-history-heading">
+    <div><div class="eyebrow">VISUAL ARCHIVE</div><h2><%= t.studio.historyTitle %></h2></div>
+  </div>
+  <div class="history-grid" id="studio-history-grid">
+    <% if (creations && creations.length > 0) { %>
+      <% for (const item of creations) { %>
+        <a class="history-card" href="/studio/image/<%= item.id %>" target="_blank" rel="noopener">
+          <img src="/studio/image/<%= item.id %>" alt="<%= item.prompt.slice(0, 60) %>">
+          <div class="history-card-info">
+            <div><strong><%= item.mode === 'edit' ? 'Edited photo' : 'Created visual' %></strong><span><%= item.prompt.slice(0, 28) %></span></div>
+            <time><%= item.aspect_ratio %></time>
+          </div>
+        </a>
+      <% } %>
+    <% } else { %>
+      <p class="studio-history-empty"><%= t.studio.historyEmpty %></p>
+    <% } %>
+  </div>
+</section>
+<%- include('partials/footer') %>

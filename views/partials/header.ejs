@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="<%= lang || 'en' %>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
   <title><%= typeof pageTitle !== 'undefined' ? pageTitle : 'Fieldnote — weed intelligence' %></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -21,23 +21,42 @@
     </a>
     <nav class="main-nav" aria-label="Main navigation">
       <% if (currentUserId) { %>
-        <a href="/dashboard">Overview</a>
-        <a href="/seasons">Crop journal</a>
-        <a href="/recognize">Identify weeds</a>
+        <a href="/dashboard" class="<%= currentPath === '/dashboard' ? 'is-active' : '' %>"><%= t.nav.dashboard %></a>
+        <a href="/seasons" class="<%= currentPath.startsWith('/seasons') ? 'is-active' : '' %>"><%= t.nav.journal %></a>
+        <a href="/recognize" class="<%= currentPath === '/recognize' ? 'is-active' : '' %>"><%= t.nav.identify %></a>
+        <a href="/studio" class="<%= currentPath === '/studio' ? 'is-active' : '' %>"><%= t.nav.studio %></a>
+        <a href="/profile" class="<%= currentPath === '/profile' ? 'is-active' : '' %>"><%= t.nav.profile %></a>
       <% } else { %>
-        <a href="/#how-it-works">How it works</a>
-        <a href="/#about">About</a>
+        <a href="/#how-it-works"><%= t.nav.howItWorks %></a>
+        <a href="/#about"><%= t.nav.about %></a>
       <% } %>
     </nav>
     <div class="header-actions">
+      <form action="/language" method="post" class="lang-switch-form">
+        <input type="hidden" name="next" value="<%= currentPath || '/' %>">
+        <select name="lang" class="lang-select" aria-label="<%= t.nav.languageLabel %>" data-lang-select>
+          <% for (const item of languages) { %>
+            <option value="<%= item.code %>" <%= lang === item.code ? 'selected' : '' %>><%= item.nativeName %></option>
+          <% } %>
+        </select>
+      </form>
       <% if (currentUserId) { %>
-        <form action="/logout" method="post"><button class="button button-outline button-small" type="submit">Sign out</button></form>
+        <form action="/logout" method="post"><button class="button button-outline button-small" type="submit"><%= t.nav.signOut %></button></form>
       <% } else { %>
-        <a class="sign-in-link" href="/login">Sign in</a>
-        <a class="button button-dark button-small" href="/register">Get started <span aria-hidden="true">↗</span></a>
+        <a class="sign-in-link" href="/login"><%= t.nav.signIn %></a>
+        <a class="button button-dark button-small" href="/register"><%= t.nav.getStarted %> <span aria-hidden="true">↗</span></a>
       <% } %>
     </div>
   </header>
+  <% if (currentUserId) { %>
+  <nav class="mobile-tab-bar" aria-label="Mobile navigation">
+    <a href="/dashboard" class="<%= currentPath === '/dashboard' ? 'is-active' : '' %>"><%= t.nav.dashboard %></a>
+    <a href="/seasons" class="<%= currentPath.startsWith('/seasons') ? 'is-active' : '' %>"><%= t.nav.journal %></a>
+    <a href="/recognize" class="<%= currentPath === '/recognize' ? 'is-active' : '' %>"><%= t.nav.identify %></a>
+    <a href="/studio" class="<%= currentPath === '/studio' ? 'is-active' : '' %>"><%= t.nav.studio %></a>
+    <a href="/profile" class="<%= currentPath === '/profile' ? 'is-active' : '' %>"><%= t.nav.profile %></a>
+  </nav>
+  <% } %>
   <% if (flashes && flashes.length > 0) { %>
     <div class="flash-wrap">
       <% for (const item of flashes) { %><div class="flash flash-<%= item.category %>"><%= item.message %></div><% } %>

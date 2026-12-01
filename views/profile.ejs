@@ -1,0 +1,108 @@
+<%- include('partials/header', { pageTitle: t.nav.profile + ' — Fieldnote' }) %>
+<section class="profile-shell shell">
+  <div class="season-page-heading">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span> <%= t.profile.eyebrow %></div>
+      <h1><%= t.profile.titleTop %><br><em><%= t.profile.titleEm %></em></h1>
+      <p><%= t.profile.subtitle %></p>
+    </div>
+    <a class="button button-outline" href="/export/csv">↓&nbsp; <%= t.profile.exportBtn %></a>
+  </div>
+
+  <div class="profile-grid">
+    <aside class="profile-sidebar">
+      <div class="profile-identity-card">
+        <div class="profile-avatar"><%= (user.name || 'F').slice(0, 1).toUpperCase() %></div>
+        <h2><%= user.name %></h2>
+        <p class="profile-email"><%= user.email %></p>
+        <div class="profile-meta-line">
+          <span><%= t.profile.providerLabel %>: <strong><%= user.auth_provider %></strong></span>
+          <span>·</span>
+          <span><%= user.state || 'India' %></span>
+        </div>
+      </div>
+
+      <div class="profile-stats-card">
+        <div class="eyebrow"><%= t.profile.accountStatsHeading %></div>
+        <div class="profile-stat-list">
+          <div><span><%= t.profile.seasonsCount %></span><strong class="tabular-nums"><%= stats.seasonCount %></strong></div>
+          <div><span><%= t.profile.scansCount %></span><strong class="tabular-nums"><%= stats.detectionCount %></strong></div>
+          <div><span><%= t.profile.studioCount %></span><strong class="tabular-nums"><%= stats.studioCount %></strong></div>
+          <div><span>Field notes</span><strong class="tabular-nums"><%= stats.entryCount %></strong></div>
+        </div>
+      </div>
+
+      <div class="profile-sync-card">
+        <p><%= t.profile.syncNote %></p>
+        <form action="/logout" method="post">
+          <button class="button button-outline profile-signout-btn" type="submit"><%= t.profile.signOutBtn %></button>
+        </form>
+      </div>
+    </aside>
+
+    <form class="season-form-card profile-form-card" id="profile-form" method="post" action="/profile">
+      <div class="form-section-label"><span>01</span><div><strong><%= t.profile.personalHeading %></strong><small><%= t.profile.emailLabel %>: <%= user.email %></small></div></div>
+      <div class="season-form-grid">
+        <div class="form-field">
+          <label for="profile-name"><%= t.profile.nameLabel %> *</label>
+          <input id="profile-name" name="name" type="text" maxlength="80" value="<%= user.name %>" required>
+        </div>
+        <div class="form-field">
+          <label for="profile-email"><%= t.profile.emailLabel %></label>
+          <input id="profile-email" type="email" value="<%= user.email %>" disabled>
+        </div>
+      </div>
+
+      <div class="form-section-label"><span>02</span><div><strong><%= t.profile.farmHeading %></strong><small>Personalize units, Indian language, and regional search advice.</small></div></div>
+      <div class="season-form-grid">
+        <div class="form-field">
+          <label for="farm_name"><%= t.profile.farmNameLabel %></label>
+          <input id="farm_name" name="farm_name" type="text" maxlength="120" placeholder="e.g. Sahyadri Organic Farm" value="<%= user.farm_name || '' %>">
+        </div>
+        <div class="form-field">
+          <label for="state"><%= t.profile.stateLabel %></label>
+          <select id="state" name="state">
+            <option value="">Select state / UT</option>
+            <% for (const st of indianStates) { %>
+              <option value="<%= st %>" <%= user.state === st ? 'selected' : '' %>><%= st %></option>
+            <% } %>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="district"><%= t.profile.districtLabel %></label>
+          <input id="district" name="district" type="text" maxlength="80" placeholder="e.g. Nashik, Ludhiana, Thanjavur" value="<%= user.district || '' %>">
+        </div>
+        <div class="form-field">
+          <label for="soil_type"><%= t.profile.soilTypeLabel %></label>
+          <select id="soil_type" name="soil_type">
+            <option value="">Select soil type</option>
+            <% for (const soil of soilTypes) { %>
+              <option value="<%= soil %>" <%= user.soil_type === soil ? 'selected' : '' %>><%= soil %></option>
+            <% } %>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="preferred_lang"><%= t.profile.languageLabel %></label>
+          <select id="preferred_lang" name="preferred_lang">
+            <% for (const item of languages) { %>
+              <option value="<%= item.code %>" <%= (user.preferred_lang || lang) === item.code ? 'selected' : '' %>><%= item.nativeName %> (<%= item.englishName %>)</option>
+            <% } %>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="preferred_unit"><%= t.profile.unitLabel %></label>
+          <select id="preferred_unit" name="preferred_unit">
+            <% for (const unit of areaUnits) { %>
+              <option value="<%= unit %>" <%= (user.preferred_unit || 'acres') === unit ? 'selected' : '' %>><%= unit %></option>
+            <% } %>
+          </select>
+        </div>
+      </div>
+      <div class="season-form-actions">
+        <a class="text-link" href="/dashboard">← <%= t.nav.dashboard %></a>
+        <button class="button button-dark" type="submit"><%= t.profile.saveBtn %> <span>↗</span></button>
+      </div>
+    </form>
+  </div>
+</section>
+<%- include('partials/footer') %>

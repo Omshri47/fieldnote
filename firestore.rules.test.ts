@@ -1,0 +1,98 @@
+/**
+ * Firestore Security Rules Verification Spec ("Dirty Dozen" Payloads)
+ * Documents expected PERMISSION_DENIED assertions against firestore.rules.
+ */
+export const DIRTY_DOZEN_CASES = [
+  {
+    name: "1. Shadow Field Injection on Profile",
+    operation: "create",
+    path: "/users/user_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { uid: "user_1", name: "Farmer", email: "a@example.com", preferredLang: "hi", preferredUnit: "acres", isAdmin: true },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "2. Identity Spoofing on Season Create",
+    operation: "create",
+    path: "/seasons/season_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { userId: "user_2", cropName: "Wheat", areaUnit: "acres", plantedOn: "2026-11-01", status: "active" },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "3. Unverified Email Write",
+    operation: "create",
+    path: "/users/user_1",
+    auth: { uid: "user_1", email_verified: false },
+    payload: { uid: "user_1", name: "Farmer", email: "a@example.com", preferredLang: "en", preferredUnit: "acres" },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "4. Cross-User PII Get",
+    operation: "get",
+    path: "/users/user_2",
+    auth: { uid: "user_1", email_verified: true },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "5. Blanket User List",
+    operation: "list",
+    path: "/users",
+    auth: { uid: "user_1", email_verified: true },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "6. Unscoped Season List",
+    operation: "list",
+    path: "/seasons",
+    auth: { uid: "user_1", email_verified: true },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "7. Post-Completion Season Mutation",
+    operation: "update",
+    path: "/seasons/completed_season_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { cropName: "Tampered Crop" },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "8. Orphaned Entry Creation",
+    operation: "create",
+    path: "/seasons/nonexistent_season/entries/entry_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { userId: "user_1", seasonId: "nonexistent_season", entryType: "weeding", title: "Note", entryDate: "2026-11-05" },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "9. Closed Season Entry Creation",
+    operation: "create",
+    path: "/seasons/completed_season_1/entries/entry_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { userId: "user_1", seasonId: "completed_season_1", entryType: "weeding", title: "Note", entryDate: "2026-11-05" },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "10. Immutable Field Tampering",
+    operation: "update",
+    path: "/seasons/active_season_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { userId: "user_2" },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "11. Resource Poisoning via Oversized ID",
+    operation: "create",
+    path: `/seasons/${"a".repeat(200)}`,
+    auth: { uid: "user_1", email_verified: true },
+    expected: "PERMISSION_DENIED",
+  },
+  {
+    name: "12. Client-Forged Timestamp",
+    operation: "create",
+    path: "/detections/det_1",
+    auth: { uid: "user_1", email_verified: true },
+    payload: { userId: "user_1", imageName: "scan.jpg", weedCount: 3, cropCount: 5, confidence: 0.25, createdAt: "2020-01-01T00:00:00Z" },
+    expected: "PERMISSION_DENIED",
+  },
+] as const;

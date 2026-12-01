@@ -1,4 +1,4 @@
-<%- include('partials/header', { pageTitle: (mode === 'register' ? 'Create account' : 'Sign in') + ' — Fieldnote' }) %>
+<%- include('partials/header', { pageTitle: (mode === 'register' ? t.auth.createBtn : t.auth.signInBtn) + ' — Fieldnote' }) %>
 <section class="auth-shell">
   <div class="auth-art">
     <div class="auth-art-photo"></div>
@@ -8,21 +8,106 @@
   </div>
   <div class="auth-panel">
     <div class="auth-form-wrap">
-      <div class="eyebrow"><%= mode === 'register' ? 'YOUR FIELDNOTE ACCOUNT' : 'WELCOME BACK' %></div>
-      <h1><%= mode === 'register' ? 'Let’s get growing.' : 'Good to see you.' %></h1>
-      <p class="auth-intro"><%= mode === 'register' ? 'Create an account to save your field observations.' : 'Sign in to continue to your field overview.' %></p>
+      <div class="eyebrow"><%= mode === 'register' ? t.auth.registerEyebrow : t.auth.loginEyebrow %></div>
+      <h1><%= mode === 'register' ? t.auth.registerTitle : t.auth.loginTitle %></h1>
+      <p class="auth-intro"><%= mode === 'register' ? t.auth.registerIntro : t.auth.loginIntro %></p>
       <form method="post" class="auth-form">
         <% if (mode === 'register') { %>
-        <label for="name">Your name</label><input id="name" name="name" type="text" autocomplete="name" placeholder="e.g. Jamie Green" maxlength="80" required>
+        <label for="name"><%= t.auth.nameLabel %></label><input id="name" name="name" type="text" autocomplete="name" placeholder="e.g. Rajesh Patel" maxlength="80" required>
         <% } %>
-        <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
-        <div class="label-row"><label for="password">Password</label><% if (mode === 'register') { %><span>8 characters minimum</span><% } %></div>
+        <label for="email"><%= t.auth.emailLabel %></label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        <div class="label-row"><label for="password"><%= t.auth.passwordLabel %></label><% if (mode === 'register') { %><span><%= t.auth.passwordHint %></span><% } %></div>
         <input id="password" name="password" type="password" autocomplete="<%= mode === 'register' ? 'new-password' : 'current-password' %>" minlength="<%= mode === 'register' ? 8 : 1 %>" placeholder="••••••••" required>
-        <button class="button button-dark auth-submit" type="submit"><%= mode === 'register' ? 'Create account' : 'Sign in' %> <span aria-hidden="true">↗</span></button>
+        <button class="button button-dark auth-submit" type="submit"><%= mode === 'register' ? t.auth.createBtn : t.auth.signInBtn %> <span aria-hidden="true">↗</span></button>
       </form>
-      <p class="auth-switch"><%= mode === 'register' ? 'Already have an account?' : 'New to Fieldnote?' %> <a href="<%= mode === 'register' ? '/login' : '/register' %>"><%= mode === 'register' ? 'Sign in' : 'Create an account' %></a></p>
-      <div class="auth-privacy"><span>✳</span> Your field notes are yours. We keep your account private.</div>
+
+      <div class="auth-divider"><span><%= t.auth.orDivider %></span></div>
+
+      <div class="auth-alt-actions">
+        <% if (firebaseClientConfig) { %>
+        <button class="button button-outline auth-google-btn" id="google-signin-btn" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.14H1.03v3.14C3.05 21.18 7.21 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.03 14.03A7.2 7.2 0 0 1 4.65 12c0-.7.13-1.38.38-2.03V6.83H1.03A12 12 0 0 0 0 12c0 1.94.46 3.77 1.03 5.17l4-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.79 0 3.4.62 4.67 1.82l3.5-3.5C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.82 1.03 6.83l4 3.14c.98-2.95 3.73-5.22 6.97-5.22Z"/>
+          </svg>
+          <span><%= t.auth.googleBtn %></span>
+        </button>
+        <% } %>
+        <form action="/auth/quick-login<%= nextParam ? '?next=' + encodeURIComponent(nextParam) : '' %>" method="post">
+          <button class="button button-quick" type="submit"><%= t.auth.quickLoginBtn %> <span aria-hidden="true">→</span></button>
+        </form>
+      </div>
+      <div class="auth-inline-error" id="auth-inline-error" hidden></div>
+
+      <p class="auth-switch"><%= mode === 'register' ? t.auth.haveAccount : t.auth.newHere %> <a href="<%= mode === 'register' ? '/login' : '/register' %>"><%= mode === 'register' ? t.auth.signInBtn : t.auth.createBtn %></a></p>
+      <div class="auth-privacy"><span>✳</span> <%= t.auth.privacyNote %></div>
     </div>
   </div>
 </section>
+<% if (firebaseClientConfig) { %>
+<script type="module">
+  import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+  const googleBtn = document.querySelector("#google-signin-btn");
+  const errorBox = document.querySelector("#auth-inline-error");
+  const firebaseConfig = <%- JSON.stringify(firebaseClientConfig) %>;
+  const nextTarget = <%- JSON.stringify(nextParam || "") %>;
+
+  if (googleBtn) {
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    googleBtn.addEventListener("click", async () => {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+      googleBtn.disabled = true;
+      const labelEl = googleBtn.querySelector("span");
+      const prevText = labelEl ? labelEl.textContent : "";
+      if (labelEl) labelEl.textContent = "Connecting to Google…";
+      try {
+        const credential = await signInWithPopup(auth, provider);
+        const idToken = await credential.user.getIdToken();
+        const res = await fetch("/auth/firebase", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+          },
+          body: JSON.stringify({ idToken, next: nextTarget })
+        });
+        const rawText = await res.text();
+        let data = {};
+        if (rawText && !/^\s*</.test(rawText)) {
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            throw new Error("Could not read sign-in response. Please try again.");
+          }
+        } else if (/^\s*</.test(rawText)) {
+          throw new Error("Unexpected server response during sign-in. Please refresh and try again.");
+        }
+        if (!res.ok) {
+          throw new Error(data.error || "Google sign-in could not be completed.");
+        }
+        window.location.href = data.redirect || "/dashboard";
+      } catch (err) {
+        const msg = err && err.code === "auth/popup-closed-by-user"
+          ? "Google sign-in popup was closed before completing."
+          : (err && err.message ? err.message : "Could not sign in with Google.");
+        errorBox.textContent = msg;
+        errorBox.hidden = false;
+        googleBtn.disabled = false;
+        if (labelEl) labelEl.textContent = prevText;
+      }
+    });
+  }
+</script>
+<% } %>
 <%- include('partials/footer') %>

@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isSupportedLang(lang) {
+      return lang in ['en', 'hi', 'mr', 'pa', 'gu', 'bn', 'ta', 'te', 'kn', 'ml', 'or'];
+    }
+
+    function isSupportedUnit(unit) {
+      return unit in ['acres', 'hectares', 'bigha', 'guntha', 'sq ft', 'sq m'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'preferredLang', 'preferredUnit', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'farmName', 'state', 'district', 'soilType', 'preferredLang', 'preferredUnit', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == request.auth.uid && data.uid == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.preferredLang is string && data.preferredLang.size() <= 8 && isSupportedLang(data.preferredLang) &&
+        data.preferredUnit is string && data.preferredUnit.size() <= 20 && isSupportedUnit(data.preferredUnit) &&
+        (!('farmName' in data) || (data.farmName is string && data.farmName.size() <= 120)) &&
+        (!('state' in data) || (data.state is string && data.state.size() <= 80)) &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 80)) &&
+        (!('soilType' in data) || (data.soilType is string && data.soilType.size() <= 60)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCropSeason(data) {
+      return data.keys().hasAll(['userId', 'cropName', 'areaUnit', 'plantedOn', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'cropName', 'variety', 'fieldName', 'area', 'areaUnit', 'plantedOn', 'expectedHarvestOn', 'status', 'openingNotes', 'closingNotes', 'harvestQuantity', 'harvestUnit', 'completedOn', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.cropName is string && data.cropName.size() >= 1 && data.cropName.size() <= 100 &&
+        data.areaUnit is string && data.areaUnit.size() <= 20 && isSupportedUnit(data.areaUnit) &&
+        data.plantedOn is string && data.plantedOn.size() == 10 && data.plantedOn.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.status is string && data.status in ['active', 'completed'] && data.status.size() <= 16 &&
+        (!('variety' in data) || (data.variety is string && data.variety.size() <= 100)) &&
+        (!('fieldName' in data) || (data.fieldName is string && data.fieldName.size() <= 100)) &&
+        (!('area' in data) || data.area == null || (data.area is number && data.area > 0 && data.area <= 1000000)) &&
+        (!('expectedHarvestOn' in data) || (data.expectedHarvestOn is string && data.expectedHarvestOn.size() <= 10)) &&
+        (!('openingNotes' in data) || (data.openingNotes is string && data.openingNotes.size() <= 3000)) &&
+        (!('closingNotes' in data) || (data.closingNotes is string && data.closingNotes.size() <= 3000)) &&
+        (!('harvestQuantity' in data) || data.harvestQuantity == null || (data.harvestQuantity is number && data.harvestQuantity >= 0)) &&
+        (!('harvestUnit' in data) || (data.harvestUnit is string && data.harvestUnit.size() <= 40)) &&
+        (!('completedOn' in data) || (data.completedOn is string && data.completedOn.size() <= 10)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCropEntry(data, seasonId) {
+      return data.keys().hasAll(['userId', 'seasonId', 'entryType', 'title', 'entryDate', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'seasonId', 'entryType', 'title', 'notes', 'entryDate', 'cost', 'quantity', 'quantityUnit', 'weedCount', 'createdAt']) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.seasonId is string && data.seasonId == seasonId && data.seasonId.size() <= 128 &&
+        data.entryType is string && data.entryType.size() >= 1 && data.entryType.size() <= 32 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.entryDate is string && data.entryDate.size() == 10 && data.entryDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 3000)) &&
+        (!('cost' in data) || data.cost == null || (data.cost is number && data.cost >= 0)) &&
+        (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 0)) &&
+        (!('quantityUnit' in data) || (data.quantityUnit is string && data.quantityUnit.size() <= 40)) &&
+        (!('weedCount' in data) || data.weedCount == null || (data.weedCount is int && data.weedCount >= 0)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDetection(data) {
+      return data.keys().hasAll(['userId', 'imageName', 'weedCount', 'cropCount', 'confidence', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'imageName', 'weedCount', 'cropCount', 'confidence', 'seasonId', 'createdAt']) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.imageName is string && data.imageName.size() >= 1 && data.imageName.size() <= 120 &&
+        data.weedCount is int && data.weedCount >= 0 &&
+        data.cropCount is int && data.cropCount >= 0 &&
+        data.confidence is number && data.confidence >= 0.05 && data.confidence <= 0.95 &&
+        (!('seasonId' in data) || data.seasonId == null || (data.seasonId is string && data.seasonId.size() <= 128)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudioCreation(data) {
+      return data.keys().hasAll(['userId', 'mode', 'prompt', 'aspectRatio', 'imageSize', 'model', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'mode', 'prompt', 'aspectRatio', 'imageSize', 'model', 'createdAt']) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.mode is string && data.mode in ['create', 'edit'] && data.mode.size() <= 16 &&
+        data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1000 &&
+        data.aspectRatio is string && data.aspectRatio.size() >= 3 && data.aspectRatio.size() <= 10 &&
+        data.imageSize is string && data.imageSize.size() >= 2 && data.imageSize.size() <= 8 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'farmName', 'state', 'district', 'soilType', 'preferredLang', 'preferredUnit', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /seasons/{seasonId} {
+      allow get: if isValidId(seasonId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(seasonId) && isSignedIn() &&
+        isValidCropSeason(incoming()) &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(seasonId) && isSignedIn() &&
+        existing().userId == request.auth.uid &&
+        existing().status == 'active' &&
+        isValidCropSeason(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['cropName', 'variety', 'fieldName', 'area', 'areaUnit', 'expectedHarvestOn', 'openingNotes', 'updatedAt'])) ||
+          (incoming().status == 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closingNotes', 'harvestQuantity', 'harvestUnit', 'completedOn', 'updatedAt']))
+        );
+      allow delete: if isValidId(seasonId) && isSignedIn() && existing().userId == request.auth.uid;
+
+      match /entries/{entryId} {
+        allow get: if isValidId(seasonId) && isValidId(entryId) && isSignedIn() && existing().userId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(seasonId) && isValidId(entryId) && isSignedIn() &&
+          isValidCropEntry(incoming(), seasonId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/seasons/$(seasonId)) &&
+          get(/databases/$(database)/documents/seasons/$(seasonId)).data.userId == request.auth.uid &&
+          get(/databases/$(database)/documents/seasons/$(seasonId)).data.status == 'active';
+        allow update: if false;
+        allow delete: if isValidId(seasonId) && isValidId(entryId) && isSignedIn() && existing().userId == request.auth.uid;
+      }
+    }
+
+    match /detections/{detectionId} {
+      allow get: if isValidId(detectionId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(detectionId) && isSignedIn() &&
+        isValidDetection(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(detectionId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /studioCreations/{creationId} {
+      allow get: if isValidId(creationId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(creationId) && isSignedIn() &&
+        isValidStudioCreation(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(creationId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+  }
+}

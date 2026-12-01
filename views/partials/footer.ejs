@@ -1,9 +1,26 @@
   </main>
   <footer class="site-footer">
     <a class="brand footer-brand" href="/"><span class="brand-mark"><span></span><span></span><span></span></span><span>fieldnote<span class="brand-period">.</span></span></a>
-    <span>Thoughtful tools for healthier fields.</span>
+    <span><%= t.footer.tagline %></span>
     <span>© 2026 Fieldnote</span>
   </footer>
+  <% if (currentUserId && firebaseClientConfig) { %>
+  <script>
+    window.__FIELDNOTE_FIREBASE__ = <%- JSON.stringify(firebaseClientConfig) %>;
+    window.__FIELDNOTE_USER__ = <%- JSON.stringify(currentUser ? {
+      name: currentUser.name,
+      email: currentUser.email,
+      farmName: currentUser.farm_name || "",
+      state: currentUser.state || "",
+      district: currentUser.district || "",
+      soilType: currentUser.soil_type || "",
+      preferredLang: currentUser.preferred_lang || "en",
+      preferredUnit: currentUser.preferred_unit || "acres"
+    } : null) %>;
+  </script>
+  <script type="module" src="/static/firebase-sync.js"></script>
+  <% } %>
+  <script src="/static/app.js" defer></script>
   <% if (typeof pageScript !== 'undefined' && pageScript) { %>
     <script src="<%= pageScript %>" defer></script>
   <% } %>

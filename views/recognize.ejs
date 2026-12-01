@@ -1,24 +1,26 @@
-<%- include('partials/header', { pageTitle: 'Identify weeds — Fieldnote' }) %>
+<%- include('partials/header', { pageTitle: t.nav.identify + ' — Fieldnote' }) %>
 <section class="recognize-shell shell">
-  <div class="recognize-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> FIELD IDENTIFICATION</div><h1>Take a closer<br><em>look.</em></h1><p>Upload a field photo and we’ll highlight likely weeds for you to review.</p></div><a class="text-link" href="/dashboard">← Back to overview</a></div>
-  <% if (!modelReady) { %><div class="model-notice"><span>✳</span><div><strong>Live recognition needs the trained checkpoint.</strong> The notebook contains example results, but its <code>best.pt</code> file is not included. Run the training and export cells in <code>major-project-phase-1-weed-detection.ipynb</code>, then copy <code>models/best.pt</code> into this app’s project folder and restart the server. The verified notebook example below is available meanwhile.</div></div><% } %>
+  <div class="recognize-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> <%= t.recognize.eyebrow %></div><h1><%= t.recognize.titleTop %><br><em><%= t.recognize.titleEm %></em></h1><p><%= t.recognize.subtitle %></p></div><a class="text-link" href="/dashboard">← <%= t.recognize.backToDashboard %></a></div>
   <div class="recognize-grid">
     <form class="upload-card" id="recognition-form">
       <label class="dropzone" id="dropzone" for="image-input">
         <input id="image-input" type="file" name="image" accept="image/jpeg,image/png,image/webp" hidden>
         <div class="upload-art"><span class="upload-sun">✳</span><span class="upload-hill hill-back"></span><span class="upload-hill hill-front"></span><span class="upload-flower">✿</span></div>
-        <span class="drop-title" id="drop-title">Drop a field photo here</span><span class="drop-subtitle" id="drop-subtitle">or <u>browse your files</u></span><span class="drop-types">JPG, PNG or WEBP · UP TO 12 MB</span>
+        <span class="drop-title" id="drop-title"><%= t.recognize.dropTitle %></span><span class="drop-subtitle" id="drop-subtitle"><%= t.recognize.dropSubtitle %></span><span class="drop-types"><%= t.recognize.dropTypes %></span>
       </label>
       <div class="preview-wrap" id="preview-wrap" hidden><img id="image-preview" alt="Selected field photo"><button class="remove-image" id="remove-image" type="button" aria-label="Remove selected image">×</button><span class="preview-name" id="preview-name"></span></div>
-      <div class="confidence-control"><div class="confidence-label"><label for="confidence">Detection sensitivity</label><span><b id="confidence-value">25</b>%</span></div><input type="range" id="confidence" name="confidence" min="5" max="95" value="25"><div class="range-ends"><span>More detections</span><span>Higher certainty</span></div></div>
-      <% if (activeSeasons && activeSeasons.length > 0) { %><div class="scan-season-select"><label for="season_id">Add this weed scan to a crop season</label><select id="season_id" name="season_id"><option value="">No crop season selected</option><% for (const season of activeSeasons) { %><option value="<%= season.id %>" <%= selectedSeasonId === String(season.id) ? 'selected' : '' %>><%= season.crop_name %><% if (season.field_name) { %> · <%= season.field_name %><% } %></option><% } %></select><span>Scans saved to a season become part of its crop timeline.</span></div><% } %>
-      <button class="button button-dark analyze-button" type="submit" id="analyze-button" disabled>Analyze this photo <span>↗</span></button>
+      <div class="confidence-control"><div class="confidence-label"><label for="confidence"><%= t.recognize.sensitivity %></label><span><b id="confidence-value">25</b>%</span></div><input type="range" id="confidence" name="confidence" min="5" max="95" value="25"><div class="range-ends"><span><%= t.recognize.moreDetections %></span><span><%= t.recognize.higherCertainty %></span></div></div>
+      <% if (activeSeasons && activeSeasons.length > 0) { %><div class="scan-season-select"><label for="season_id"><%= t.recognize.attachSeason %></label><select id="season_id" name="season_id"><option value=""><%= t.recognize.noSeason %></option><% for (const season of activeSeasons) { %><option value="<%= season.id %>" <%= selectedSeasonId === String(season.id) ? 'selected' : '' %>><%= season.crop_name %><% if (season.field_name) { %> · <%= season.field_name %><% } %></option><% } %></select><span>Scans saved to a season become part of its crop timeline.</span></div><% } %>
+      <div class="analyze-actions-row">
+        <button class="button button-dark analyze-button" type="submit" id="analyze-button" disabled><%= t.recognize.analyzeBtn %> <span>↗</span></button>
+        <button class="button button-outline sample-analyze-btn" type="button" id="use-sample-photo"><%= t.recognize.sampleBtn %> ✳</button>
+      </div>
       <p class="upload-footnote"><span>✳</span> Results are a helpful starting point, not a substitute for expert advice.</p>
     </form>
     <aside class="result-card" id="result-card" aria-live="polite">
-      <div class="result-top"><div><div class="eyebrow">YOUR RESULTS</div><h2 id="result-title">A field in focus.</h2></div><span class="result-spark">✳</span></div>
-      <div class="result-content" id="result-content"><div class="result-placeholder"><div class="focus-frame"><span>✳</span></div><p>Your analyzed image will appear here, with likely weeds highlighted.</p></div></div>
-      <div class="result-footer" id="result-footer"><span><i class="live-dot"></i> READY WHEN YOU ARE</span><a href="/dashboard">View journal ↗</a></div>
+      <div class="result-top"><div><div class="eyebrow"><%= t.recognize.resultsEyebrow %></div><h2 id="result-title"><%= t.recognize.resultsWaiting %></h2></div><span class="result-spark">✳</span></div>
+      <div class="result-content" id="result-content"><div class="result-placeholder"><div class="focus-frame"><span>✳</span></div><p>Your annotated result image and identified weed species will appear here.</p></div></div>
+      <div class="result-footer" id="result-footer"><span><i class="live-dot"></i> READY WHEN YOU ARE</span><a href="/dashboard"><%= t.nav.dashboard %> ↗</a></div>
     </aside>
   </div>
   <section class="notebook-example" aria-labelledby="notebook-example-title">
