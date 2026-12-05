@@ -7,12 +7,34 @@
       /^\s*</.test(rawText);
 
     if (looksHtml) {
-      if (response.redirected && response.url && response.url.includes("/login")) {
-        throw new Error("Your session expired. Please refresh and sign in again.");
+      const titleMatch = rawText.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const pageTitle = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
+      const isCookieCheck =
+        (response.url && response.url.includes("__cookie_check")) ||
+        /cookie check/i.test(pageTitle) ||
+        rawText.includes("__SECURE-aistudio_auth_flow_may_set_cookies");
+
+      if (isCookieCheck) {
+        const err = new Error(
+          "Your preview browser session needs a quick cookie refresh before analyzing images. Refresh the page and try again."
+        );
+        err.isCookieCheck = true;
+        err.redirectUrl = response.url || "";
+        throw err;
       }
-      throw new Error(
-        `Server returned an unexpected page (HTTP ${response.status}). Please refresh or sign in again.`
+
+      if (response.redirected && response.url && response.url.includes("/login")) {
+        const err = new Error("Your session expired. Please sign in again.");
+        err.isAuthError = true;
+        throw err;
+      }
+
+      const detail = pageTitle ? ` (${pageTitle})` : "";
+      const err = new Error(
+        `Unexpected HTML response${detail} (HTTP ${response.status}). Please refresh or sign in again.`
       );
+      err.isHtmlResponse = true;
+      throw err;
     }
 
     if (!rawText) {
@@ -41,6 +63,22 @@
       if (form) form.submit();
     });
   });
+
+  // Light / Dark theme toggle
+  const themeBtn = document.querySelector("#theme-toggle-btn");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const isDark = document.documentElement.classList.toggle("dark");
+      try {
+        localStorage.setItem("fieldnote_theme", isDark ? "dark" : "light");
+      } catch {
+        // Ignore storage restrictions
+      }
+      if (window.FieldnoteAnalytics && typeof window.FieldnoteAnalytics.updateTheme === "function") {
+        window.FieldnoteAnalytics.updateTheme();
+      }
+    });
+  }
 
   // Google Search Grounding Agronomic Assistant (Dashboard)
   const searchForm = document.querySelector("#search-advisory-form");
@@ -79,11 +117,10 @@
       try {
         const res = await fetch("/api/search-advisory", {
           method: "POST",
-          credentials: "same-origin",
+          credentials: "include",
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
-            "X-Requested-With": "XMLHttpRequest",
           },
           body: JSON.stringify({ query: queryText }),
         });
@@ -255,10 +292,9 @@
       try {
         const res = await fetch("/api/studio/image", {
           method: "POST",
-          credentials: "same-origin",
+          credentials: "include",
           headers: {
             Accept: "application/json",
-            "X-Requested-With": "XMLHttpRequest",
           },
           body,
         });

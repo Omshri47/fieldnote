@@ -1,40 +1,103 @@
 <%- include('partials/header', { pageTitle: t.nav.dashboard + ' — Fieldnote' }) %>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <section class="dashboard-shell shell">
   <div class="dashboard-welcome">
     <div>
-      <div class="eyebrow"><span class="eyebrow-dot"></span> <%= t.dashboard.eyebrow %></div>
+      <div class="eyebrow"><%= t.dashboard.eyebrow %></div>
       <h1><%= t.dashboard.headlineTop %><br><em><%= t.dashboard.headlineEm %></em></h1>
       <p><%= t.dashboard.welcomePrefix %> <%= user.name %><% if (user.state || user.farm_name) { %> · <%= [user.farm_name, user.district, user.state].filter(Boolean).join(', ') %><% } %>.</p>
     </div>
     <div class="dashboard-welcome-actions">
-      <a class="button button-outline" href="/studio">✳&nbsp; <%= t.dashboard.statStudioLink %></a>
-      <a class="button button-dark" href="#quick-analyze">＋&nbsp; <%= t.dashboard.quickAnalyzeBtn %></a>
+      <a class="button button-outline button-small" href="/api/export" download>Export CSV ↓</a>
+      <a class="button button-outline button-small" href="/studio">✳&nbsp; <%= t.dashboard.statStudioLink %></a>
+      <a class="button button-dark button-small" href="#quick-analyze">＋&nbsp; <%= t.dashboard.quickAnalyzeBtn %></a>
     </div>
   </div>
 
+  <!-- Field Analytics KPI Strip -->
   <div class="stats-row stats-row-4">
     <article class="stat-card">
-      <span class="stat-label"><%= t.dashboard.statObservations %></span>
-      <span class="stat-value tabular-nums"><%= detections.length %></span>
-      <span class="stat-note"><a href="/recognize"><%= t.nav.identify %> ↗</a></span>
+      <span class="stat-label"><%= t.dashboard.statWeedsLogged %></span>
+      <span class="stat-value tabular-nums" id="analytics-kpi-weeds"><%= totalWeeds %></span>
+      <span class="stat-note"><a href="/recognize">Across <span id="analytics-kpi-scans" class="tabular-nums"><%= typeof allDetectionCount !== 'undefined' ? allDetectionCount : detections.length %></span> scans ↗</a></span>
     </article>
     <article class="stat-card stat-card-green">
-      <span class="stat-label"><%= t.dashboard.statActiveSeasons %></span>
-      <span class="stat-value tabular-nums"><%= activeSeasons.length %></span>
-      <span class="stat-note"><a href="/seasons"><%= t.nav.journal %> ↗</a></span>
+      <span class="stat-label">WEED-TO-CROP RATIO</span>
+      <span class="stat-value tabular-nums" id="analytics-kpi-ratio"><%= typeof overallWeedToCropRatio !== 'undefined' ? overallWeedToCropRatio : 0 %>:1</span>
+      <span class="stat-note"><a href="#field-analytics">Trend analytics ↓</a></span>
     </article>
     <article class="stat-card">
-      <span class="stat-label"><%= t.dashboard.statTotalCost %></span>
-      <span class="stat-value tabular-nums">₹<%= totalCost.toFixed(0) %></span>
-      <span class="stat-note"><a href="/profile"><%= t.nav.profile %> ↗</a></span>
+      <span class="stat-label">INFESTATION SEVERITY</span>
+      <span class="stat-value">
+        <span id="analytics-kpi-severity" class="stat-severity-badge report-severity-<%= String(typeof overallSeverity !== 'undefined' ? overallSeverity : 'Low').toLowerCase() %>"><%= typeof overallSeverity !== 'undefined' ? overallSeverity : 'Low' %></span>
+      </span>
+      <span class="stat-note"><a href="#field-map-section">View hotspots on map ↓</a></span>
     </article>
     <article class="stat-card stat-card-cream">
-      <span class="stat-label"><%= t.dashboard.statWeedsLogged %></span>
-      <span class="stat-value tabular-nums"><%= totalWeeds %></span>
-      <span class="stat-note"><a href="/studio"><%= t.nav.studio %> (<%= studioCount %>) ↗</a></span>
+      <span class="stat-label"><%= t.dashboard.statActiveSeasons %> · <%= t.dashboard.statTotalCost %></span>
+      <span class="stat-value tabular-nums"><%= activeSeasons.length %> <small>· ₹<%= totalCost.toFixed(0) %></small></span>
+      <span class="stat-note"><a href="/seasons"><%= t.nav.journal %> ↗</a> · <a href="/studio"><%= t.nav.studio %> (<%= studioCount %>)</a></span>
     </article>
   </div>
 
+  <!-- Field Analytics Charts (Chart.js) -->
+  <section class="analytics-section" id="field-analytics" aria-labelledby="analytics-heading">
+    <div class="history-heading">
+      <div>
+        <div class="eyebrow">FIELD ANALYTICS · CHART.JS TELEMETRY</div>
+        <h2 id="analytics-heading">Infestation Trends &amp; Species Distribution</h2>
+      </div>
+      <div class="analytics-heading-actions">
+        <a class="button button-outline button-small" href="/api/export" download>Download Detection CSV ↓</a>
+      </div>
+    </div>
+    <div class="analytics-charts-grid">
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <h3>Weed vs. Crop Count &amp; Ratio Over Time</h3>
+          <span>Historical scans</span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="weed-trend-chart" aria-label="Historical weed and crop detection trend chart"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <h3>Top Detected Weed Classes</h3>
+          <span>Cumulative count</span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="weed-species-chart" aria-label="Detected weed species breakdown chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Geolocated Field Hotspot Map (Leaflet.js) -->
+  <section class="field-map-section" id="field-map-section" aria-labelledby="field-map-heading">
+    <div class="history-heading">
+      <div>
+        <div class="eyebrow">GEOLOCATED FIELD MAPPING · EXIF GPS + MANUAL PINS</div>
+        <h2 id="field-map-heading">Weed Hotspot Map</h2>
+      </div>
+      <div class="map-legend">
+        <span class="legend-item"><i class="legend-swatch swatch-low"></i>Low</span>
+        <span class="legend-item"><i class="legend-swatch swatch-moderate"></i>Moderate</span>
+        <span class="legend-item"><i class="legend-swatch swatch-high"></i>High / Severe</span>
+      </div>
+    </div>
+    <div class="map-card">
+      <div class="map-toolbar">
+        <select id="map-pin-scan-select" aria-label="Select scan to geolocate"></select>
+        <input type="text" id="map-pin-label-input" placeholder="Plot / row label (optional)">
+        <button type="button" class="button button-dark button-small" id="map-pin-drop-btn">Drop Pin on Map</button>
+        <span class="map-pin-status" id="map-pin-status"></span>
+      </div>
+      <div id="field-hotspot-map" class="leaflet-map-stage" aria-label="Interactive field weed hotspot map"></div>
+    </div>
+  </section>
+
+  <!-- Preserved Live Agronomic Search Advisory -->
   <section class="advisory-panel" aria-labelledby="advisory-heading">
     <div class="advisory-panel-top">
       <div>
@@ -63,33 +126,43 @@
     <div class="advisory-result" id="advisory-result" hidden></div>
   </section>
 
+  <!-- Quick Weed Scan Workspace -->
   <div class="history-heading" id="quick-analyze">
     <div><div class="eyebrow"><%= t.dashboard.quickIdentifyEyebrow %></div><h2><%= t.dashboard.quickIdentifyTitle %></h2></div>
-    <a class="text-link" href="/recognize"><%= t.dashboard.fullWorkspace %> <span>↗</span></a>
+    <a class="text-link" href="/recognize"><%= t.dashboard.fullWorkspace %> (Video &amp; Camera) <span>↗</span></a>
   </div>
   <div class="recognize-grid dashboard-recognize-grid">
-    <form class="upload-card" id="recognition-form">
+    <form class="upload-card" id="recognition-form" action="/recognize" method="post" enctype="multipart/form-data">
       <label class="dropzone" id="dropzone" for="image-input">
-        <input id="image-input" type="file" name="image" accept="image/jpeg,image/png,image/webp" hidden>
+        <input id="image-input" type="file" name="image" accept="image/jpeg,image/png,image/webp" multiple hidden>
         <div class="upload-art"><span class="upload-sun">✳</span><span class="upload-hill hill-back"></span><span class="upload-hill hill-front"></span><span class="upload-flower">✿</span></div>
-        <span class="drop-title" id="drop-title"><%= t.recognize.dropTitle %></span><span class="drop-subtitle" id="drop-subtitle"><%= t.recognize.dropSubtitle %></span><span class="drop-types"><%= t.recognize.dropTypes %></span>
+        <span class="drop-title" id="drop-title"><%= t.recognize.dropTitle %></span><span class="drop-subtitle" id="drop-subtitle"><%= t.recognize.dropSubtitle %></span><span class="drop-types"><%= t.recognize.dropTypes %> · EXIF GPS</span>
       </label>
       <div class="preview-wrap" id="preview-wrap" hidden><img id="image-preview" alt="Selected field photo"><button class="remove-image" id="remove-image" type="button" aria-label="Remove selected image">×</button><span class="preview-name" id="preview-name"></span></div>
-      <div class="confidence-control"><div class="confidence-label"><label for="confidence"><%= t.recognize.sensitivity %></label><span><b id="confidence-value">25</b>%</span></div><input type="range" id="confidence" name="confidence" min="5" max="95" value="25"><div class="range-ends"><span><%= t.recognize.moreDetections %></span><span><%= t.recognize.higherCertainty %></span></div></div>
+      <div class="batch-queue-note" id="batch-queue-note" hidden></div>
+      <div class="pipeline-mode-row compact-mode-row">
+        <div class="segmented-control" role="group" aria-label="Detection mode">
+          <button type="button" class="seg-btn" data-detect-mode="binary" aria-pressed="false">Binary (Crop/Weed)</button>
+          <button type="button" class="seg-btn is-active" data-detect-mode="multi_species" aria-pressed="true">Multi-Species</button>
+        </div>
+        <input type="hidden" name="mode" id="detection-mode-input" value="multi_species">
+      </div>
+      <div class="confidence-control"><div class="confidence-label"><label for="confidence"><%= t.recognize.sensitivity %></label><span class="tabular-nums"><b id="confidence-value">25</b>%</span></div><input type="range" id="confidence" name="confidence" min="10" max="95" value="25"><div class="range-ends"><span><%= t.recognize.moreDetections %></span><span><%= t.recognize.higherCertainty %></span></div></div>
       <% if (activeSeasons && activeSeasons.length > 0) { %><div class="scan-season-select"><label for="season_id"><%= t.recognize.attachSeason %></label><select id="season_id" name="season_id"><option value=""><%= t.recognize.noSeason %></option><% for (const season of activeSeasons) { %><option value="<%= season.id %>"><%= season.crop_name %><% if (season.field_name) { %> · <%= season.field_name %><% } %></option><% } %></select><span>Scans saved to a season become part of its crop timeline.</span></div><% } %>
       <div class="analyze-actions-row">
         <button class="button button-dark analyze-button" type="submit" id="analyze-button" disabled><%= t.recognize.analyzeBtn %> <span>↗</span></button>
         <button class="button button-outline sample-analyze-btn" type="button" id="use-sample-photo"><%= t.recognize.sampleBtn %> ✳</button>
       </div>
-      <p class="upload-footnote"><span>✳</span> Results are saved automatically to your recent observations below.</p>
+      <p class="upload-footnote"><span>✳</span> Results update your charts, hotspot map, and CSV export automatically.</p>
     </form>
     <aside class="result-card" id="result-card" aria-live="polite">
       <div class="result-top"><div><div class="eyebrow"><%= t.recognize.resultsEyebrow %></div><h2 id="result-title"><%= t.recognize.resultsWaiting %></h2></div><span class="result-spark">✳</span></div>
-      <div class="result-content" id="result-content"><div class="result-placeholder"><div class="focus-frame"><span>✳</span></div><p>Drop a photo or try the sample field photo to start weed analysis right away.</p></div></div>
-      <div class="result-footer" id="result-footer"><span><i class="live-dot"></i> READY WHEN YOU ARE</span><a href="/recognize"><%= t.dashboard.fullWorkspace %> ↗</a></div>
+      <div class="result-content" id="result-content"><div class="result-placeholder"><div class="focus-frame"><span>✳</span></div><p>Drop a photo or try the sample field photo to test interactive bounding boxes, live threshold filtering, and agronomic reporting.</p></div></div>
+      <div class="result-footer" id="result-footer"><span>READY WHEN YOU ARE</span><a href="/recognize"><%= t.dashboard.fullWorkspace %> ↗</a></div>
     </aside>
   </div>
 
+  <!-- Preserved Crop Seasons & Recent Observations -->
   <div class="history-heading season-dashboard-heading"><div><div class="eyebrow"><%= t.dashboard.seasonsEyebrow %></div><h2><%= t.dashboard.seasonsTitle %></h2></div><a class="text-link" href="/seasons/new">＋ <%= t.dashboard.startSeason %></a></div>
   <% if (seasons && seasons.length > 0) { %>
   <div class="season-card-grid season-card-grid-dashboard"><% for (const season of seasons) { %><a class="season-card" href="/seasons/<%= season.id %>"><div class="season-card-top"><span class="season-crop-icon">✳</span><span class="status-pill status-<%= season.status %>"><%= season.status === 'active' ? t.seasons.inProgress : t.seasons.completed %></span></div><h3><%= season.crop_name %></h3><p class="season-card-subtitle"><% if (season.variety) { %><%= season.variety %> · <% } %><%= season.field_name || 'Field not named' %></p><div class="season-card-dates"><span><%= t.seasons.planted %> <strong><%= season.planted_on %></strong></span><span><%= season.entry_count %> notes</span></div></a><% } %></div>
@@ -98,9 +171,12 @@
   <% } %>
   <div class="history-heading"><div><div class="eyebrow"><%= t.dashboard.recentEyebrow %></div><h2><%= t.dashboard.recentTitle %></h2></div><a class="text-link" href="/recognize"><%= t.dashboard.identifyWeed %> <span>↗</span></a></div>
   <% if (detections && detections.length > 0) { %>
-  <div class="history-grid"><% for (const item of detections) { %><a class="history-card" href="/detection/<%= item.id %>/image" target="_blank" rel="noopener"><img src="/detection/<%= item.id %>/image" alt="Annotated image from your observation"><div class="history-card-info"><div><strong><%= item.weed_count %> <%= item.weed_count === 1 ? 'weed' : 'weeds' %> found</strong><span><%= item.identified_weeds && item.identified_weeds.length ? item.identified_weeds.slice(0, 2).join(', ') : item.image_name.slice(0, 18) %></span></div><time><%= item.created_at.slice(0, 10) %></time></div></a><% } %></div>
+  <div class="history-grid"><% for (const item of detections) { %><a class="history-card" href="/detection/<%= item.id %>/report"><img src="/detection/<%= item.id %>/image" alt="Annotated image from your observation"><div class="history-card-info"><div><strong><%= item.weed_count %> <%= item.weed_count === 1 ? 'weed' : 'weeds' %> · <%= item.report?.infestation_level || 'Report' %></strong><span><%= item.identified_weeds && item.identified_weeds.length ? item.identified_weeds.slice(0, 2).join(', ') : item.image_name.slice(0, 18) %></span></div><time class="tabular-nums"><%= item.created_at.slice(0, 10) %></time></div></a><% } %></div>
   <% } else { %>
   <div class="empty-state"><div class="empty-illustration"><span>✳</span><i>⌕</i></div><h3><%= t.dashboard.emptyTitle %></h3><p><%= t.dashboard.emptyDesc %></p><a class="button button-outline" href="/recognize"><%= t.dashboard.emptyCta %> <span>↗</span></a></div>
   <% } %>
 </section>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+<script src="/static/dashboard-analytics.js" defer></script>
 <%- include('partials/footer', { pageScript: '/static/recognize.js' }) %>

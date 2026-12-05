@@ -21,6 +21,31 @@ import {
   normalizeLang,
   SUPPORTED_LANGUAGES,
 } from "./src/i18n/translations.js";
+import { signJwtToken, verifyJwtToken } from "./src/auth/jwt.js";
+import {
+  computeInfestationLevel,
+  computeWeedToCropRatio,
+  DEFAULT_WEED_SPECIES,
+  type DetectionMode,
+  getModelStatus,
+  renderAnnotatedImage,
+  runLocalCvDetection,
+  sanitizeCustomLabels,
+} from "./src/cv/detector.js";
+import {
+  extractExifGps,
+  type GpsLocation,
+  loadImageBufferFromDisk,
+  loadPersistedDetections,
+  parseManualGps,
+  persistDetectionsSnapshot,
+  saveImageBufferToDisk,
+} from "./src/db/persistence.js";
+import {
+  enqueueAsyncDetectionJob,
+  getAsyncJobForUser,
+  listAsyncJobsForUser,
+} from "./src/jobs/queue.js";
 
 interface FlashMessage {
   category: "error" | "success";
@@ -62,15 +87,58 @@ interface StudioCreationRecord {
   created_at: string;
 }
 
+interface SpeciesSummaryItem {
+  identity: string;
+  class_name: "Weed" | "Crop";
+  category: "broadleaf" | "grassy" | "sedge" | "crop";
+  count: number;
+  avg_confidence: number;
+  identifying_features: string;
+  management_tip: string;
+}
+
+interface ImageAnalysisReport {
+  report_code: string;
+  analyzed_at: string;
+  image_name: string;
+  image_width: number;
+  image_height: number;
+  sensitivity_threshold: number;
+  detection_mode?: DetectionMode;
+  engine?: string;
+  weed_count: number;
+  crop_count: number;
+  weed_to_crop_ratio?: number;
+  infestation_level: "Low" | "Moderate" | "High" | "Severe";
+  weed_pressure_percent: number;
+  crop_condition: string;
+  field_summary: string;
+  action_window: string;
+  mechanical_control: string;
+  organic_control: string;
+  chemical_caution: string;
+  preventive_measures: string;
+  species_breakdown: SpeciesSummaryItem[];
+}
+
 interface DetectionRecord {
   id: number;
   user_id: number;
   image_name: string;
+  original_name?: string;
   result_name: string;
   weed_count: number;
   crop_count: number;
+  weed_to_crop_ratio?: number;
+  detection_mode?: DetectionMode;
+  engine?: string;
+  custom_labels?: string[];
+  location?: GpsLocation | null;
   identified_weeds: string[];
   summary: string;
+  detections_list: WeedDetectionBox[];
+  all_raw_detections?: WeedDetectionBox[];
+  report: ImageAnalysisReport;
   confidence: number;
   season_id: number | null;
   created_at: string;
@@ -136,6 +204,7 @@ interface WeedDetectionBox {
 
 interface SessionRequest extends Request {
   sessionData?: SessionDataRecord;
+  jwtUserId?: number;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -282,6 +351,35 @@ function seedDemoData(): void {
       mimetype: "image/jpeg",
     });
     const detId = nextDetectionId++;
+    const sampleDetections: WeedDetectionBox[] = [
+      {
+        class_name: "Weed",
+        identity: "Amaranthus viridis (Chaulai / Pigweed)",
+        category: "broadleaf",
+        identifying_features: "Oval-to-diamond green leaves with smooth margins along the row margin.",
+        management_tip: "Hand-pull or shallow inter-row hoe before seed heads mature.",
+        confidence: 0.89,
+        box: [42, 65, 190, 210],
+      },
+      {
+        class_name: "Weed",
+        identity: "Parthenium hysterophorus (Gajar Ghas)",
+        category: "broadleaf",
+        identifying_features: "Deeply lobed carrot-like pale green basal foliage.",
+        management_tip: "Uproot carefully with gloves before flowering; avoid skin contact.",
+        confidence: 0.84,
+        box: [240, 110, 385, 255],
+      },
+      {
+        class_name: "Crop",
+        identity: "Maize (Cultivated crop)",
+        category: "crop",
+        identifying_features: "Long parallel-veined arching leaves aligned along the planted furrow.",
+        management_tip: "Keep 15–20 cm around the stem base clear of weeds during early vegetative growth.",
+        confidence: 0.92,
+        box: [140, 200, 320, 410],
+      },
+    ];
     detections.push({
       id: detId,
       user_id: demoUser.id,
@@ -289,11 +387,206 @@ function seedDemoData(): void {
       result_name: sampleImageKey,
       weed_count: 6,
       crop_count: 4,
-      identified_weeds: ["Amaranthus viridis (Chaulai)", "Parthenium hysterophorus (Gajar Ghas)"],
+      identified_weeds: ["Amaranthus viridis (Chaulai / Pigweed)", "Parthenium hysterophorus (Gajar Ghas)"],
       summary: "Sample scan showing 6 competing broadleaf weeds along the maize row edge.",
+      detections_list: sampleDetections,
+      report: {
+        report_code: `FN-${String(detId).padStart(4, "0")}`,
+        analyzed_at: now,
+        image_name: "north_field_row4.jpg",
+        image_width: 800,
+        image_height: 600,
+        sensitivity_threshold: 0.25,
+        weed_count: 6,
+        crop_count: 4,
+        infestation_level: "Moderate",
+        weed_pressure_percent: 28,
+        crop_condition: "Maize seedlings show even emergence with moderate broadleaf competition at row borders.",
+        field_summary:
+          "Sample scan showing 6 competing broadleaf weeds (Amaranthus viridis and Parthenium hysterophorus) along the maize row edge. Timely mechanical weeding will prevent nutrient competition during early vegetative growth.",
+        action_window: "Within 3–5 days, before Parthenium enters flowering stage.",
+        mechanical_control:
+          "Perform shallow inter-row hoeing (wheel hoe or khurpi) while topsoil is slightly moist, and uproot Parthenium plants completely with gloves.",
+        organic_control:
+          "Apply 5–7 cm organic crop-residue mulch between rows after weeding to suppress new broadleaf germination.",
+        chemical_caution:
+          "If infestation spreads beyond manual weeding capacity, consult your local Krishi Vigyan Kendra (KVK) for crop-safe selective post-emergence recommendations and calibrated dosages.",
+        preventive_measures:
+          "Keep field bunds and irrigation channels free of Parthenium to stop wind-borne seed entry into the main plot.",
+        species_breakdown: [
+          {
+            identity: "Amaranthus viridis (Chaulai / Pigweed)",
+            class_name: "Weed",
+            category: "broadleaf",
+            count: 4,
+            avg_confidence: 0.89,
+            identifying_features: "Oval-to-diamond green leaves with smooth margins along the row margin.",
+            management_tip: "Hand-pull or shallow inter-row hoe before seed heads mature.",
+          },
+          {
+            identity: "Parthenium hysterophorus (Gajar Ghas)",
+            class_name: "Weed",
+            category: "broadleaf",
+            count: 2,
+            avg_confidence: 0.84,
+            identifying_features: "Deeply lobed carrot-like pale green basal foliage.",
+            management_tip: "Uproot carefully with gloves before flowering; avoid skin contact.",
+          },
+          {
+            identity: "Maize (Cultivated crop)",
+            class_name: "Crop",
+            category: "crop",
+            count: 4,
+            avg_confidence: 0.92,
+            identifying_features: "Long parallel-veined arching leaves aligned along the planted furrow.",
+            management_tip: "Keep 15–20 cm around the stem base clear of weeds during early vegetative growth.",
+          },
+        ],
+      },
       confidence: 0.25,
       season_id: activeSeason.id,
-      created_at: now,
+      weed_to_crop_ratio: 1.5,
+      detection_mode: "multi_species",
+      engine: "YOLOv11 Reference Benchmark",
+      location: {
+        latitude: 19.9975,
+        longitude: 73.7898,
+        source: "manual",
+        label: "North field · Row 4",
+      },
+      all_raw_detections: sampleDetections,
+      created_at: "2026-10-08T08:15:00.000Z",
+    });
+
+    // Additional historical GPS-tagged benchmark scans for analytics trends & field map
+    const detId2 = nextDetectionId++;
+    detections.push({
+      id: detId2,
+      user_id: demoUser.id,
+      image_name: "east_bund_strip2.jpg",
+      result_name: sampleImageKey,
+      weed_count: 3,
+      crop_count: 5,
+      weed_to_crop_ratio: 0.6,
+      detection_mode: "multi_species",
+      engine: "Local CV Fallback (YOLOv11/ONNX-ready)",
+      location: {
+        latitude: 19.9992,
+        longitude: 73.7924,
+        source: "exif",
+        label: "East terrace · Strip 2",
+      },
+      identified_weeds: ["Cyperus rotundus (Motha / Nutgrass)"],
+      summary: "Low-to-moderate sedge emergence along the eastern irrigation channel.",
+      detections_list: sampleDetections.slice(0, 2),
+      all_raw_detections: sampleDetections.slice(0, 2),
+      report: {
+        report_code: `FN-${String(detId2).padStart(4, "0")}`,
+        analyzed_at: "2026-10-14T07:40:00.000Z",
+        image_name: "east_bund_strip2.jpg",
+        image_width: 800,
+        image_height: 600,
+        sensitivity_threshold: 0.25,
+        detection_mode: "multi_species",
+        engine: "Local CV Fallback (YOLOv11/ONNX-ready)",
+        weed_count: 3,
+        crop_count: 5,
+        weed_to_crop_ratio: 0.6,
+        infestation_level: "Low",
+        weed_pressure_percent: 14,
+        crop_condition: "Strong vegetative canopy with minor inter-row sedge emergence.",
+        field_summary: "Low weed pressure along East terrace strip 2 (3 weeds, 5 crops; ratio 0.6:1).",
+        action_window: "Routine scouting — spot-hoe within 7 days.",
+        mechanical_control: "Shallow hand hoeing around channel edges.",
+        organic_control: "Maintain straw mulch strip along bunds.",
+        chemical_caution: "No chemical intervention required at low pressure.",
+        preventive_measures: "Keep irrigation inlets screened against weed propagules.",
+        species_breakdown: [
+          {
+            identity: "Cyperus rotundus (Motha / Nutgrass)",
+            class_name: "Weed",
+            category: "sedge",
+            count: 3,
+            avg_confidence: 0.81,
+            identifying_features: "Glossy narrow leaves emerging in small clumps.",
+            management_tip: "Repeated shallow hoeing to exhaust underground tubers.",
+          },
+        ],
+      },
+      confidence: 0.25,
+      season_id: activeSeason.id,
+      created_at: "2026-10-14T07:40:00.000Z",
+    });
+
+    const detId3 = nextDetectionId++;
+    detections.push({
+      id: detId3,
+      user_id: demoUser.id,
+      image_name: "south_corner_drone09.jpg",
+      result_name: sampleImageKey,
+      weed_count: 9,
+      crop_count: 4,
+      weed_to_crop_ratio: 2.25,
+      detection_mode: "multi_species",
+      engine: "Local CV Fallback (YOLOv11/ONNX-ready)",
+      location: {
+        latitude: 19.9958,
+        longitude: 73.7871,
+        source: "exif",
+        label: "South corner · Drone pass 09",
+      },
+      identified_weeds: [
+        "Parthenium hysterophorus (Gajar Ghas)",
+        "Phalaris minor (Gulli Danda)",
+      ],
+      summary: "High weed hotspot detected near southern boundary drain requiring prompt weeding.",
+      detections_list: sampleDetections,
+      all_raw_detections: sampleDetections,
+      report: {
+        report_code: `FN-${String(detId3).padStart(4, "0")}`,
+        analyzed_at: "2026-10-21T09:10:00.000Z",
+        image_name: "south_corner_drone09.jpg",
+        image_width: 800,
+        image_height: 600,
+        sensitivity_threshold: 0.25,
+        detection_mode: "multi_species",
+        engine: "Local CV Fallback (YOLOv11/ONNX-ready)",
+        weed_count: 9,
+        crop_count: 4,
+        weed_to_crop_ratio: 2.25,
+        infestation_level: "High",
+        weed_pressure_percent: 46,
+        crop_condition: "Crop canopy under noticeable competition near moist southern headland.",
+        field_summary: "High infestation hotspot (9 weeds vs 4 crops; ratio 2.25:1) detected in south corner.",
+        action_window: "Act within 24–48 hours before flowering begins.",
+        mechanical_control: "Prioritize wheel-hoe pass and manual Parthenium uprooting with gloves.",
+        organic_control: "Follow weeding with 6 cm crop-residue mulch along headland.",
+        chemical_caution: "Consult local KVK officer before selective herbicide use.",
+        preventive_measures: "Clear southern boundary drain to block wind-blown seeds.",
+        species_breakdown: [
+          {
+            identity: "Parthenium hysterophorus (Gajar Ghas)",
+            class_name: "Weed",
+            category: "broadleaf",
+            count: 5,
+            avg_confidence: 0.87,
+            identifying_features: "Deeply lobed pale-green rosette foliage.",
+            management_tip: "Uproot before flowering using protective gloves.",
+          },
+          {
+            identity: "Phalaris minor (Gulli Danda)",
+            class_name: "Weed",
+            category: "grassy",
+            count: 4,
+            avg_confidence: 0.79,
+            identifying_features: "Narrow erect grass tufts between furrows.",
+            management_tip: "Inter-row hoeing at early tillering stage.",
+          },
+        ],
+      },
+      confidence: 0.25,
+      season_id: activeSeason.id,
+      created_at: "2026-10-21T09:10:00.000Z",
     });
     cropEntries.push({
       id: nextEntryId++,
@@ -377,6 +670,55 @@ function seedDemoData(): void {
 }
 
 seedDemoData();
+
+function hydratePersistedDetections(): void {
+  const saved = loadPersistedDetections();
+  for (const item of saved) {
+    if (!item || typeof item.id !== "number") continue;
+    if (detections.some((d) => d.id === item.id)) continue;
+    detections.push(item as unknown as DetectionRecord);
+    if (item.id >= nextDetectionId) {
+      nextDetectionId = item.id + 1;
+    }
+    if (item.result_name && !uploadedImages.has(item.result_name)) {
+      const buf = loadImageBufferFromDisk(item.result_name);
+      if (buf) uploadedImages.set(item.result_name, { buffer: buf, mimetype: "image/jpeg" });
+    }
+    if (item.original_name && !uploadedImages.has(item.original_name)) {
+      const origBuf = loadImageBufferFromDisk(item.original_name);
+      if (origBuf) uploadedImages.set(item.original_name, { buffer: origBuf, mimetype: "image/jpeg" });
+    }
+  }
+}
+
+hydratePersistedDetections();
+
+function syncDetectionsToDisk(): void {
+  persistDetectionsSnapshot(
+    detections.map((d) => ({
+      id: d.id,
+      user_id: d.user_id,
+      image_name: d.image_name,
+      original_name: d.original_name,
+      result_name: d.result_name,
+      weed_count: d.weed_count,
+      crop_count: d.crop_count,
+      weed_to_crop_ratio: d.weed_to_crop_ratio ?? computeWeedToCropRatio(d.weed_count, d.crop_count),
+      detection_mode: d.detection_mode || "multi_species",
+      engine: d.engine || "Local CV Fallback (YOLOv11/ONNX-ready)",
+      custom_labels: d.custom_labels,
+      location: d.location ?? null,
+      identified_weeds: d.identified_weeds,
+      summary: d.summary,
+      detections_list: d.detections_list,
+      all_raw_detections: d.all_raw_detections,
+      report: d.report,
+      confidence: d.confidence,
+      season_id: d.season_id,
+      created_at: d.created_at,
+    }))
+  );
+}
 
 function signSessionId(sid: string): string {
   const sig = crypto.createHmac("sha256", SESSION_SECRET).update(sid).digest("base64url");
@@ -622,18 +964,55 @@ function truncateBadgeLabel(text: string, maxChars: number): string {
  * - "weed": competing weeds between or around cultivated crop rows, with specific botanical/common identity
  * - "crop": cultivated crop seedlings/plants (e.g., sesame, maize, wheat, paddy)
  */
+interface AnalyzeFieldOptions {
+  mode?: DetectionMode;
+  customLabels?: string[];
+  enginePreference?: "auto" | "local_cv" | "gemini";
+}
+
 async function analyzeFieldPhoto(
   imageBuffer: Buffer,
   confidenceThreshold: number,
-  lang: LangCode = "en"
+  lang: LangCode = "en",
+  imageName = "field_photo.jpg",
+  options: AnalyzeFieldOptions = {}
 ): Promise<{
   detections: WeedDetectionBox[];
+  allRawDetections: WeedDetectionBox[];
   identifiedWeeds: string[];
   weedCount: number;
   cropCount: number;
+  weedToCropRatio: number;
   fieldSummary: string;
+  report: Omit<ImageAnalysisReport, "report_code">;
   annotatedJpeg: Buffer;
+  originalResizedJpeg: Buffer;
+  imageWidth: number;
+  imageHeight: number;
+  engine: string;
 }> {
+  const mode: DetectionMode = options.mode === "binary" ? "binary" : "multi_species";
+  const customLabels = sanitizeCustomLabels(options.customLabels);
+  const enginePref = options.enginePreference || (process.env.DETECTION_ENGINE === "local_cv" ? "local_cv" : "auto");
+  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
+
+  // Use Local CV (ONNX/YOLOv11-ready fallback) immediately when requested or when GEMINI_API_KEY is absent
+  if (enginePref === "local_cv" || (enginePref === "auto" && !hasGeminiKey)) {
+    try {
+      return await runLocalCvDetection(imageBuffer, {
+        confidenceThreshold,
+        mode,
+        customLabels,
+        imageName,
+      });
+    } catch (err) {
+      throw new DetectionApiError(
+        err instanceof Error ? err.message : "That file is not a valid image. Try another one.",
+        400
+      );
+    }
+  }
+
   let resizedBuffer: Buffer;
   let imgW: number;
   let imgH: number;
@@ -660,22 +1039,37 @@ async function analyzeFieldPhoto(
   const base64Image = resizedBuffer.toString("base64");
   const langMeta = getLanguageMeta(lang);
 
+  const customLabelHint =
+    customLabels.length > 0
+      ? `Prioritize classifying detected weeds into these user-configured target classes when visually matched: ${customLabels.join(", ")}.`
+      : "";
+
   const systemInstruction = [
-    "You are an expert agricultural botanist and vision object detector calibrated on the Kaggle dataset",
+    "You are an expert Indian agricultural botanist and vision object detector calibrated on the Kaggle dataset",
     "'ravirajsinh45/crop-and-weed-detection-data-with-bounding-boxes' and Indian field agronomy.",
     "Inspect the field image carefully, detect all clearly visible weeds ('weed') and cultivated crops ('crop'),",
+    customLabelHint,
     "and return tight bounding boxes in normalized [ymin, xmin, ymax, xmax] coordinates (integers 0..1000).",
     "CRITICAL: For EVERY detected weed or crop, identify its specific species / common name (and common Indian name if applicable, e.g.",
     "'Parthenium hysterophorus (Gajar Ghas)', 'Cyperus rotundus (Motha / Nutgrass)', 'Phalaris minor (Gulli Danda)',",
     "'Amaranthus viridis (Chaulai / Pigweed)', 'Chenopodium album (Bathua)', 'Echinochloa crus-galli (Barnyard grass)',",
     "'Euphorbia hirta (Dudhi)', 'Trianthema portulacastrum (Patharchatta)', 'Cynodon dactylon (Doob grass)', or 'Maize (Crop)').",
     "If foliage detail is too distant for an exact species, name the closest genus/botanical group (e.g. 'Broadleaf weed (Amaranthus sp.)' or 'Grassy weed (Poaceae)').",
-    `Write 'identifying_features', 'management_tip', and 'field_summary' clearly in ${langMeta.aiLanguageName} (${langMeta.nativeName}), while keeping 'identity' concise with botanical/common name so it fits cleanly on an image label.`,
+    "Also produce a complete, practical field analysis report covering infestation_level, weed_pressure_percent (0-100), crop_condition, action_window, mechanical_control, organic_control, chemical_caution, and preventive_measures.",
+    `Write narrative report fields ('field_summary', 'crop_condition', 'action_window', 'mechanical_control', 'organic_control', 'chemical_caution', 'preventive_measures', 'identifying_features', 'management_tip') clearly in ${langMeta.aiLanguageName} (${langMeta.nativeName}), while keeping 'identity' concise with botanical/common name so it fits cleanly on an image label.`,
     "Provide a realistic calibrated confidence score from 0.0 to 1.0 for each box.",
   ].join(" ");
 
   let parsedDetections: RawGeminiDetection[] = [];
   let fieldSummary = "";
+  let rawInfestation = "";
+  let rawWeedPressure = 0;
+  let cropCondition = "";
+  let actionWindow = "";
+  let mechanicalControl = "";
+  let organicControl = "";
+  let chemicalCaution = "";
+  let preventiveMeasures = "";
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -691,7 +1085,7 @@ async function analyzeFieldPhoto(
               },
             },
             {
-              text: "Detect all 'weed' and 'crop' bounding boxes in this field photo, identify the exact weed/crop species for each box, explain distinguishing leaf/stem features, and give a concise control tip.",
+              text: "Detect all 'weed' and 'crop' bounding boxes in this field photo, identify the exact weed/crop species for each box, and generate a complete agronomic field analysis report with severity, crop condition, and mechanical/organic/chemical management recommendations.",
             },
           ],
         },
@@ -704,7 +1098,39 @@ async function analyzeFieldPhoto(
             properties: {
               field_summary: {
                 type: Type.STRING,
-                description: "Short 1-2 sentence overview of the identified weeds and crop condition.",
+                description: "2-3 sentence executive agronomic summary of detected weeds and field condition.",
+              },
+              infestation_level: {
+                type: Type.STRING,
+                description: "One of: 'Low', 'Moderate', 'High', or 'Severe'.",
+              },
+              weed_pressure_percent: {
+                type: Type.INTEGER,
+                description: "Estimated percentage (0..100) of visible field/canopy pressure from weeds.",
+              },
+              crop_condition: {
+                type: Type.STRING,
+                description: "1-2 sentence assessment of visible crop vigor, spacing, or competition stress.",
+              },
+              action_window: {
+                type: Type.STRING,
+                description: "Recommended timeframe to intervene (e.g. 'Within 3-5 days before seed set').",
+              },
+              mechanical_control: {
+                type: Type.STRING,
+                description: "Practical hand weeding, hoeing, or inter-row cultivation steps.",
+              },
+              organic_control: {
+                type: Type.STRING,
+                description: "Mulching, solarization, or biological weed suppression advice.",
+              },
+              chemical_caution: {
+                type: Type.STRING,
+                description: "Safe herbicide guidance and reminder to verify crop-safe dosage with local KVK/ICAR.",
+              },
+              preventive_measures: {
+                type: Type.STRING,
+                description: "Longer-term steps to reduce weed seed bank and bund infestation.",
               },
               detections: {
                 type: Type.ARRAY,
@@ -753,7 +1179,18 @@ async function analyzeFieldPhoto(
                 },
               },
             },
-            required: ["field_summary", "detections"],
+            required: [
+              "field_summary",
+              "infestation_level",
+              "weed_pressure_percent",
+              "crop_condition",
+              "action_window",
+              "mechanical_control",
+              "organic_control",
+              "chemical_caution",
+              "preventive_measures",
+              "detections",
+            ],
           },
         },
       });
@@ -761,10 +1198,26 @@ async function analyzeFieldPhoto(
       const rawText = (response.text ?? "").trim();
       const parsed = JSON.parse(extractJsonPayload(rawText)) as {
         field_summary?: unknown;
+        infestation_level?: unknown;
+        weed_pressure_percent?: unknown;
+        crop_condition?: unknown;
+        action_window?: unknown;
+        mechanical_control?: unknown;
+        organic_control?: unknown;
+        chemical_caution?: unknown;
+        preventive_measures?: unknown;
         detections?: RawGeminiDetection[];
       };
       parsedDetections = Array.isArray(parsed.detections) ? parsed.detections : [];
       fieldSummary = typeof parsed.field_summary === "string" ? parsed.field_summary.trim() : "";
+      rawInfestation = typeof parsed.infestation_level === "string" ? parsed.infestation_level.trim() : "";
+      rawWeedPressure = Number(parsed.weed_pressure_percent);
+      cropCondition = typeof parsed.crop_condition === "string" ? parsed.crop_condition.trim() : "";
+      actionWindow = typeof parsed.action_window === "string" ? parsed.action_window.trim() : "";
+      mechanicalControl = typeof parsed.mechanical_control === "string" ? parsed.mechanical_control.trim() : "";
+      organicControl = typeof parsed.organic_control === "string" ? parsed.organic_control.trim() : "";
+      chemicalCaution = typeof parsed.chemical_caution === "string" ? parsed.chemical_caution.trim() : "";
+      preventiveMeasures = typeof parsed.preventive_measures === "string" ? parsed.preventive_measures.trim() : "";
       lastError = null;
       break;
     } catch (err) {
@@ -786,6 +1239,15 @@ async function analyzeFieldPhoto(
   if (lastError) {
     const errMsg = lastError instanceof Error ? lastError.message : String(lastError);
     console.error("Gemini weed detection failed:", errMsg);
+    if (enginePref === "auto") {
+      // Graceful fallback to local CV detector so farmers are never blocked
+      return runLocalCvDetection(imageBuffer, {
+        confidenceThreshold,
+        mode,
+        customLabels,
+        imageName,
+      });
+    }
     if (errMsg.includes("API_KEY_INVALID") || errMsg.includes("PERMISSION_DENIED") || errMsg.includes("403")) {
       throw new DetectionApiError(
         "Gemini API key was rejected. Please verify your API key in Settings > Secrets.",
@@ -804,6 +1266,7 @@ async function analyzeFieldPhoto(
     );
   }
 
+  const allRawDetections: WeedDetectionBox[] = [];
   const finalDetections: WeedDetectionBox[] = [];
   for (const item of parsedDetections) {
     if (!Array.isArray(item.box_2d) || item.box_2d.length !== 4) continue;
@@ -817,8 +1280,7 @@ async function analyzeFieldPhoto(
       continue;
     }
     const conf = Number(item.confidence);
-    const clampedConf = Number.isFinite(conf) ? Math.min(0.99, Math.max(0.05, conf)) : 0.75;
-    if (clampedConf < confidenceThreshold) continue;
+    const clampedConf = Number.isFinite(conf) ? Math.min(0.99, Math.max(0.1, conf)) : 0.75;
 
     const ymin = Math.max(0, Math.min(1000, yminRaw));
     const xmin = Math.max(0, Math.min(1000, xminRaw));
@@ -843,13 +1305,16 @@ async function analyzeFieldPhoto(
     else if (rawCategory === "crop") category = "crop";
 
     const rawIdentity = typeof item.identity === "string" ? item.identity.trim() : "";
-    const identity = rawIdentity || (className === "Crop" ? "Cultivated crop" : "Unidentified field weed");
+    const identity =
+      mode === "binary"
+        ? className
+        : rawIdentity || (className === "Crop" ? "Cultivated crop" : "Unidentified field weed");
     const identifyingFeatures =
       typeof item.identifying_features === "string" ? item.identifying_features.trim() : "";
     const managementTip =
       typeof item.management_tip === "string" ? item.management_tip.trim() : "";
 
-    finalDetections.push({
+    const boxEntry: WeedDetectionBox = {
       class_name: className,
       identity,
       category,
@@ -857,7 +1322,11 @@ async function analyzeFieldPhoto(
       management_tip: managementTip,
       confidence: Number(clampedConf.toFixed(4)),
       box: [x1, y1, x2, y2],
-    });
+    };
+    allRawDetections.push(boxEntry);
+    if (clampedConf >= confidenceThreshold) {
+      finalDetections.push(boxEntry);
+    }
   }
 
   // Sort Weeds first, then by confidence descending
@@ -876,82 +1345,149 @@ async function analyzeFieldPhoto(
     )
   );
 
-  // Render distinct SVG bounding boxes with numbered species identity badges
-  const strokeWidth = Math.max(2, Math.round(imgW / 320));
-  const fontSize = Math.max(12, Math.round(imgW / 60));
-  const padX = Math.round(fontSize * 0.55);
-  const labelH = Math.round(fontSize * 1.65);
-
-  const placedBadges: Array<{ x: number; y: number; w: number; h: number }> = [];
-
-  const svgBoxes = finalDetections
-    .map((det, idx) => {
-      const [x1, y1, x2, y2] = det.box;
-      const w = x2 - x1;
-      const h = y2 - y1;
-      const pct = Math.round(det.confidence * 100);
-      const isWeed = det.class_name === "Weed";
-      const strokeColor = isWeed ? "#e07a5f" : "#d4e79c";
-      const fillColor = isWeed ? "rgba(224,122,95,0.16)" : "rgba(212,231,156,0.12)";
-      const badgeBg = isWeed ? "#7a2e1d" : "#263d2b";
-      const badgeFg = isWeed ? "#fde8e1" : "#e7f2c9";
-      const numPrefix = String(idx + 1).padStart(2, "0");
-      const shortIdentity = truncateBadgeLabel(det.identity, 26);
-      const labelText = escapeXml(`${numPrefix} · ${shortIdentity} ${pct}%`);
-      const labelW = Math.min(imgW - 4, Math.round(labelText.length * fontSize * 0.58 + padX * 2));
-      let labelY = y1 - labelH >= 0 ? y1 - labelH : y1;
-      const labelX = Math.max(2, Math.min(x1, imgW - labelW - 2));
-
-      // Simple collision nudge so badges don't completely overlap
-      for (let step = 0; step < 3; step++) {
-        const collides = placedBadges.some(
-          (b) =>
-            labelX < b.x + b.w &&
-            labelX + labelW > b.x &&
-            labelY < b.y + b.h &&
-            labelY + labelH > b.y
-        );
-        if (!collides) break;
-        const nextY = labelY + labelH + 2;
-        if (nextY + labelH <= imgH) {
-          labelY = nextY;
-        } else if (labelY - labelH - 2 >= 0) {
-          labelY = labelY - labelH - 2;
-        }
+  // Build grouped species breakdown for the analysis report
+  const speciesMap = new Map<
+    string,
+    {
+      identity: string;
+      class_name: "Weed" | "Crop";
+      category: WeedDetectionBox["category"];
+      count: number;
+      confSum: number;
+      identifying_features: string;
+      management_tip: string;
+    }
+  >();
+  for (const det of finalDetections) {
+    const key = `${det.class_name}:${det.identity.toLowerCase()}`;
+    const existing = speciesMap.get(key);
+    if (existing) {
+      existing.count += 1;
+      existing.confSum += det.confidence;
+      if (!existing.identifying_features && det.identifying_features) {
+        existing.identifying_features = det.identifying_features;
       }
-      placedBadges.push({ x: labelX, y: labelY, w: labelW, h: labelH });
-
-      return `
-        <rect x="${x1}" y="${y1}" width="${w}" height="${h}" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}" rx="2" />
-        <rect x="${labelX}" y="${labelY}" width="${labelW}" height="${labelH}" fill="${badgeBg}" rx="2" />
-        <text x="${labelX + padX}" y="${labelY + Math.round(labelH * 0.72)}" fill="${badgeFg}" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="700">${labelText}</text>
-      `;
+      if (!existing.management_tip && det.management_tip) {
+        existing.management_tip = det.management_tip;
+      }
+    } else {
+      speciesMap.set(key, {
+        identity: det.identity,
+        class_name: det.class_name,
+        category: det.category,
+        count: 1,
+        confSum: det.confidence,
+        identifying_features: det.identifying_features,
+        management_tip: det.management_tip,
+      });
+    }
+  }
+  const speciesBreakdown: SpeciesSummaryItem[] = Array.from(speciesMap.values())
+    .sort((a, b) => {
+      if (a.class_name !== b.class_name) return a.class_name === "Weed" ? -1 : 1;
+      return b.count - a.count;
     })
-    .join("");
+    .map((s) => ({
+      identity: s.identity,
+      class_name: s.class_name,
+      category: s.category,
+      count: s.count,
+      avg_confidence: Number((s.confSum / s.count).toFixed(4)),
+      identifying_features: s.identifying_features,
+      management_tip: s.management_tip,
+    }));
 
-  const overlaySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${imgW}" height="${imgH}">${svgBoxes}</svg>`;
+  const normalizedInfestation = rawInfestation.toLowerCase();
+  let infestationLevel: ImageAnalysisReport["infestation_level"] =
+    weedCount === 0 ? "Low" : weedCount <= 3 ? "Low" : weedCount <= 7 ? "Moderate" : weedCount <= 12 ? "High" : "Severe";
+  if (normalizedInfestation === "low") infestationLevel = "Low";
+  else if (normalizedInfestation === "moderate") infestationLevel = "Moderate";
+  else if (normalizedInfestation === "high") infestationLevel = "High";
+  else if (normalizedInfestation === "severe") infestationLevel = "Severe";
 
-  const annotatedJpeg = await sharp(resizedBuffer)
-    .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
-    .jpeg({ quality: 90 })
-    .toBuffer();
+  const weedPressurePercent = Number.isFinite(rawWeedPressure)
+    ? Math.max(0, Math.min(100, Math.round(rawWeedPressure)))
+    : weedCount === 0
+      ? 0
+      : Math.min(95, Math.round((weedCount / Math.max(1, weedCount + cropCount)) * 75));
+
+  const resolvedSummary =
+    fieldSummary ||
+    (identifiedWeeds.length > 0
+      ? `Identified ${weedCount} ${weedCount === 1 ? "weed" : "weeds"}: ${identifiedWeeds.join(", ")}.`
+      : "No competing weeds identified above the current sensitivity threshold.");
+
+  const weedToCropRatio = computeWeedToCropRatio(weedCount, cropCount);
+  const annotatedJpeg = await renderAnnotatedImage(
+    resizedBuffer,
+    imgW,
+    imgH,
+    finalDetections,
+    mode
+  );
+
+  const report: Omit<ImageAnalysisReport, "report_code"> = {
+    analyzed_at: new Date().toISOString(),
+    image_name: imageName,
+    image_width: imgW,
+    image_height: imgH,
+    sensitivity_threshold: confidenceThreshold,
+    detection_mode: mode,
+    engine: "Gemini Vision (gemini-4-hydrogen)",
+    weed_count: weedCount,
+    crop_count: cropCount,
+    weed_to_crop_ratio: weedToCropRatio,
+    infestation_level: infestationLevel,
+    weed_pressure_percent: weedPressurePercent,
+    crop_condition:
+      cropCondition ||
+      (cropCount > 0
+        ? `${cropCount} cultivated crop ${cropCount === 1 ? "plant" : "plants"} detected in the frame.`
+        : "Focus is primarily on ground cover and weed foliage."),
+    field_summary: resolvedSummary,
+    action_window:
+      actionWindow ||
+      (weedCount > 0
+        ? "Act within 3–5 days before weeds flower or set seed."
+        : "Continue routine weekly field scouting."),
+    mechanical_control:
+      mechanicalControl ||
+      (weedCount > 0
+        ? "Remove young weeds by hand weeding or shallow inter-row hoeing while topsoil has light moisture."
+        : "No immediate weeding required."),
+    organic_control:
+      organicControl ||
+      "Use clean crop-residue mulching between rows to suppress new weed emergence and conserve soil moisture.",
+    chemical_caution:
+      chemicalCaution ||
+      "Confirm crop-safe herbicide selection and calibrated dosage with your local Krishi Vigyan Kendra (KVK) or state agriculture officer before spraying.",
+    preventive_measures:
+      preventiveMeasures ||
+      "Keep field bunds and irrigation channels weed-free and use certified weed-free seed.",
+    species_breakdown: speciesBreakdown,
+  };
 
   return {
     detections: finalDetections,
+    allRawDetections,
     identifiedWeeds,
     weedCount,
     cropCount,
-    fieldSummary:
-      fieldSummary ||
-      (identifiedWeeds.length > 0
-        ? `Identified ${weedCount} ${weedCount === 1 ? "weed" : "weeds"}: ${identifiedWeeds.join(", ")}.`
-        : "No competing weeds identified above the current sensitivity threshold."),
+    weedToCropRatio,
+    fieldSummary: resolvedSummary,
+    report,
     annotatedJpeg,
+    originalResizedJpeg: resizedBuffer,
+    imageWidth: imgW,
+    imageHeight: imgH,
+    engine: "Gemini Vision (gemini-4-hydrogen)",
   };
 }
 
 function wantsJsonResponse(req: Request): boolean {
+  const url = req.originalUrl || req.path || "";
   return (
+    url.startsWith("/api/") ||
     req.path.startsWith("/api/") ||
     req.path === "/auth/firebase" ||
     Boolean(req.headers.accept && req.headers.accept.includes("application/json")) ||
@@ -959,27 +1495,39 @@ function wantsJsonResponse(req: Request): boolean {
   );
 }
 
-function requireLogin(req: Request, res: Response, next: NextFunction): void {
+function getAuthenticatedUserId(req: Request): number | null {
+  const sreq = req as SessionRequest;
+  if (typeof sreq.jwtUserId === "number") return sreq.jwtUserId;
+  const authHeader = req.get("authorization") || "";
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    const token = authHeader.slice(7).trim();
+    const claims = verifyJwtToken(token);
+    if (claims && users.some((u) => u.id === claims.sub)) {
+      sreq.jwtUserId = claims.sub;
+      return claims.sub;
+    }
+  }
   const sess = getSession(req);
-  if (!sess.userId) {
+  if (sess.userId && users.some((u) => u.id === sess.userId)) {
+    return sess.userId;
+  }
+  return null;
+}
+
+function requireLogin(req: Request, res: Response, next: NextFunction): void {
+  const uid = getAuthenticatedUserId(req);
+  if (!uid) {
     if (wantsJsonResponse(req)) {
-      res.status(401).json({ error: "Please sign in to continue." });
+      res.status(401).json({ error: "Please sign in or provide a valid Bearer token to continue." });
       return;
     }
     const nextUrl = encodeURIComponent(req.originalUrl || req.path);
     res.redirect(`/login?next=${nextUrl}`);
     return;
   }
-  const userExists = users.some((u) => u.id === sess.userId);
-  if (!userExists) {
-    sess.userId = undefined;
-    if (wantsJsonResponse(req)) {
-      res.status(401).json({ error: "Session expired. Please sign in again." });
-      return;
-    }
-    res.redirect("/login");
-    return;
-  }
+  // Keep sessionData.userId synced for downstream handlers
+  const sess = getSession(req);
+  if (!sess.userId) sess.userId = uid;
   next();
 }
 
@@ -1024,9 +1572,10 @@ app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
 app.use("/static", express.static(path.join(__dirname, "static")));
+app.use("/assets/aistudio", express.static(path.join(__dirname, "public", "assets", "aistudio")));
 app.use("/assets", express.static(path.join(__dirname, "src", "assets")));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+app.use(express.json({ limit: "25mb" }));
 
 // Signed cookie-backed server-side session + Indian multi-language middleware
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -1316,10 +1865,10 @@ app.post("/logout", requireLogin, (req: Request, res: Response) => {
 app.get("/dashboard", requireLogin, (req: Request, res: Response) => {
   const userId = getSession(req).userId!;
   const user = users.find((u) => u.id === userId)!;
-  const userDetections = detections
+  const allUserDetections = detections
     .filter((d) => d.user_id === user.id)
-    .sort((a, b) => b.id - a.id)
-    .slice(0, 8);
+    .sort((a, b) => b.id - a.id);
+  const userDetections = allUserDetections.slice(0, 8);
   const allUserSeasons = cropSeasons.filter((s) => s.user_id === user.id);
   const userSeasons = sortSeasonsForUser(allUserSeasons).slice(0, 6);
   const activeSeasons = allUserSeasons
@@ -1330,20 +1879,31 @@ app.get("/dashboard", requireLogin, (req: Request, res: Response) => {
   const totalCost = cropEntries
     .filter((e) => seasonIds.has(e.season_id))
     .reduce((sum, e) => sum + (e.cost ?? 0), 0);
-  const totalWeeds = detections
-    .filter((d) => d.user_id === user.id)
-    .reduce((sum, d) => sum + d.weed_count, 0);
+  const totalWeeds = allUserDetections.reduce((sum, d) => sum + d.weed_count, 0);
+  const totalCrops = allUserDetections.reduce((sum, d) => sum + d.crop_count, 0);
+  const overallWeedToCropRatio = computeWeedToCropRatio(totalWeeds, totalCrops);
+  const avgWeedsPerScan = allUserDetections.length ? totalWeeds / allUserDetections.length : 0;
+  const overallSeverity =
+    allUserDetections.length === 0
+      ? "Low"
+      : computeInfestationLevel(Math.round(avgWeedsPerScan), Math.max(1, Math.round(totalCrops / allUserDetections.length)));
   const studioCount = studioCreations.filter((c) => c.user_id === user.id).length;
 
   res.render("dashboard", {
     user,
     detections: userDetections,
+    allDetectionCount: allUserDetections.length,
     seasons: userSeasons,
     activeSeasons,
     totalCost,
     totalWeeds,
+    totalCrops,
+    overallWeedToCropRatio,
+    overallSeverity,
     studioCount,
     modelReady: true,
+    modelStatus: getModelStatus(),
+    defaultWeedLabels: DEFAULT_WEED_SPECIES.map((s) => s.identity).join(", "),
   });
 });
 
@@ -2077,144 +2637,788 @@ app.get("/recognize", requireLogin, (req: Request, res: Response) => {
 
   res.render("recognize", {
     modelReady: true,
+    modelStatus: getModelStatus(),
+    defaultWeedLabels: DEFAULT_WEED_SPECIES.map((s) => s.identity).join(", "),
     activeSeasons,
     selectedSeasonId,
   });
 });
 
+function maybeUploadSingleImage(req: Request, res: Response, next: NextFunction): void {
+  const ct = (req.headers["content-type"] || "").toLowerCase();
+  if (ct.includes("multipart/form-data")) {
+    upload.single("image")(req, res, next);
+    return;
+  }
+  next();
+}
+
+function extractIncomingImage(req: Request): {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+  ext: string;
+} | null {
+  if (req.file && req.file.buffer && req.file.buffer.length > 0) {
+    const ext = resolveSafeImageExt(req.file);
+    if (!ext) {
+      throw new DetectionApiError("Upload a JPG, PNG, or WebP image.", 400);
+    }
+    return {
+      buffer: req.file.buffer,
+      mimetype: req.file.mimetype,
+      originalname: req.file.originalname || `scan${ext}`,
+      ext,
+    };
+  }
+
+  const rawBase64 = typeof req.body?.imageBase64 === "string" ? req.body.imageBase64.trim() : "";
+  if (!rawBase64) return null;
+
+  let mime = typeof req.body?.mimeType === "string" ? req.body.mimeType.trim().toLowerCase() : "image/jpeg";
+  let payload = rawBase64;
+  const dataUrlMatch = rawBase64.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+  if (dataUrlMatch) {
+    mime = dataUrlMatch[1].toLowerCase();
+    payload = dataUrlMatch[2];
+  }
+  if (!ALLOWED_MIMETYPES.has(mime)) {
+    throw new DetectionApiError("Upload a JPG, PNG, or WebP image.", 400);
+  }
+  const buffer = Buffer.from(payload, "base64");
+  if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) {
+    throw new DetectionApiError("Image must be smaller than 12 MB.", 400);
+  }
+  const ext = mime === "image/png" ? ".png" : mime === "image/webp" ? ".webp" : ".jpg";
+  const fileName =
+    typeof req.body?.fileName === "string" && req.body.fileName.trim()
+      ? path.basename(req.body.fileName.trim()).slice(0, 60)
+      : `field_scan${ext}`;
+  return { buffer, mimetype: mime, originalname: fileName, ext };
+}
+
+function formatPlainTextReport(record: DetectionRecord, season: CropSeasonRecord | null): string {
+  const r = record.report;
+  const lines: string[] = [
+    "================================================================",
+    `FIELDNOTE — IMAGE ANALYSIS & WEED IDENTIFICATION REPORT`,
+    "================================================================",
+    `Report Code      : ${r.report_code}`,
+    `Analyzed At      : ${r.analyzed_at}`,
+    `Image File       : ${r.image_name} (${r.image_width} x ${r.image_height} px)`,
+    `Season / Field   : ${season ? `${season.crop_name}${season.field_name ? ` (${season.field_name})` : ""}` : "Standalone scan"}`,
+    `Sensitivity      : ${Math.round(r.sensitivity_threshold * 100)}%`,
+    "",
+    "--- EXECUTIVE SUMMARY ---",
+    `Weeds Detected   : ${r.weed_count}`,
+    `Crops Detected   : ${r.crop_count}`,
+    `Infestation      : ${r.infestation_level}`,
+    `Weed Pressure    : ${r.weed_pressure_percent}%`,
+    `Crop Condition   : ${r.crop_condition}`,
+    `Overview         : ${r.field_summary}`,
+    "",
+    "--- IDENTIFIED SPECIES BREAKDOWN ---",
+  ];
+
+  if (r.species_breakdown.length === 0) {
+    lines.push("No weeds or crops detected above the selected confidence threshold.");
+  } else {
+    r.species_breakdown.forEach((sp, idx) => {
+      lines.push(
+        `${idx + 1}. ${sp.identity} [${sp.class_name} · ${sp.category.toUpperCase()}] — Count: ${sp.count}, Avg Confidence: ${Math.round(sp.avg_confidence * 100)}%`
+      );
+      if (sp.identifying_features) lines.push(`   Features : ${sp.identifying_features}`);
+      if (sp.management_tip) lines.push(`   Guidance : ${sp.management_tip}`);
+    });
+  }
+
+  lines.push(
+    "",
+    "--- RECOMMENDED ACTION PLAN ---",
+    `Action Window       : ${r.action_window}`,
+    `Mechanical Control  : ${r.mechanical_control}`,
+    `Organic / Cultural  : ${r.organic_control}`,
+    `Chemical Caution    : ${r.chemical_caution}`,
+    `Preventive Measures : ${r.preventive_measures}`,
+    "",
+    "--- NUMBERED ANNOTATIONS ON RESULT IMAGE ---"
+  );
+
+  record.detections_list.forEach((d, idx) => {
+    lines.push(
+      `#${String(idx + 1).padStart(2, "0")} ${d.identity} (${d.class_name}, ${Math.round(d.confidence * 100)}%) — Box [${d.box.join(", ")}]`
+    );
+  });
+
+  lines.push("", "Generated by Fieldnote Agronomic Vision.");
+  return lines.join("\n");
+}
+
+// Issue JWT Bearer token for REST API clients (supports email+password OR active session)
+app.post("/api/auth/token", (req: Request, res: Response) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+
+  let targetUser: UserRecord | undefined;
+  if (email && password) {
+    const candidate = users.find((u) => u.email === email);
+    if (!candidate || !bcrypt.compareSync(password, candidate.password_hash)) {
+      res.status(401).json({ error: "Invalid email or password." });
+      return;
+    }
+    targetUser = candidate;
+  } else {
+    const sessionUserId = getAuthenticatedUserId(req);
+    if (!sessionUserId) {
+      res.status(401).json({ error: "Provide valid email/password or an active signed-in session." });
+      return;
+    }
+    targetUser = users.find((u) => u.id === sessionUserId);
+  }
+
+  if (!targetUser) {
+    res.status(401).json({ error: "Account not found." });
+    return;
+  }
+
+  const { token, expiresAt } = signJwtToken({
+    sub: targetUser.id,
+    email: targetUser.email,
+    name: targetUser.name,
+  });
+
+  res.json({
+    ok: true,
+    token_type: "Bearer",
+    access_token: token,
+    expires_at: expiresAt,
+    user: {
+      id: targetUser.id,
+      name: targetUser.name,
+      email: targetUser.email,
+      farm_name: targetUser.farm_name,
+      state: targetUser.state,
+    },
+  });
+});
+
+async function saveSingleDetection(params: {
+  userId: number;
+  imageBuffer: Buffer;
+  mimetype: string;
+  ext: string;
+  originalname: string;
+  confidence: number;
+  mode: DetectionMode;
+  customLabels: string[];
+  enginePreference: "auto" | "local_cv" | "gemini";
+  lang: LangCode;
+  cropSeason: CropSeasonRecord | null;
+  manualLat?: unknown;
+  manualLng?: unknown;
+  locationLabel?: unknown;
+}) {
+  const safeOrigName = path.basename(params.originalname).slice(0, 60) || `scan${params.ext}`;
+  const exifLocation = await extractExifGps(params.imageBuffer);
+  const manualLocation = parseManualGps(params.manualLat, params.manualLng, params.locationLabel);
+  const location = exifLocation || manualLocation;
+
+  const {
+    detections: foundBoxes,
+    allRawDetections,
+    identifiedWeeds,
+    weedCount,
+    cropCount,
+    weedToCropRatio,
+    fieldSummary,
+    report: partialReport,
+    annotatedJpeg,
+    originalResizedJpeg,
+    imageWidth,
+    imageHeight,
+    engine,
+  } = await analyzeFieldPhoto(params.imageBuffer, params.confidence, params.lang, safeOrigName, {
+    mode: params.mode,
+    customLabels: params.customLabels,
+    enginePreference: params.enginePreference,
+  });
+
+  const origKey = `orig_${crypto.randomUUID().replace(/-/g, "")}.jpg`;
+  const resultKey = `${crypto.randomUUID().replace(/-/g, "")}.jpg`;
+
+  uploadedImages.set(origKey, { buffer: originalResizedJpeg, mimetype: "image/jpeg" });
+  uploadedImages.set(resultKey, { buffer: annotatedJpeg, mimetype: "image/jpeg" });
+  saveImageBufferToDisk(origKey, originalResizedJpeg);
+  saveImageBufferToDisk(resultKey, annotatedJpeg);
+
+  const now = new Date().toISOString();
+  const detectionId = nextDetectionId++;
+  const fullReport: ImageAnalysisReport = {
+    report_code: `FN-${String(detectionId).padStart(4, "0")}`,
+    ...partialReport,
+  };
+
+  const record: DetectionRecord = {
+    id: detectionId,
+    user_id: params.userId,
+    image_name: safeOrigName,
+    original_name: origKey,
+    result_name: resultKey,
+    weed_count: weedCount,
+    crop_count: cropCount,
+    weed_to_crop_ratio: weedToCropRatio,
+    detection_mode: params.mode,
+    engine,
+    custom_labels: params.customLabels.length ? params.customLabels : undefined,
+    location,
+    identified_weeds: identifiedWeeds,
+    summary: fieldSummary,
+    detections_list: foundBoxes,
+    all_raw_detections: allRawDetections,
+    report: fullReport,
+    confidence: params.confidence,
+    season_id: params.cropSeason ? params.cropSeason.id : null,
+    created_at: now,
+  };
+  detections.push(record);
+
+  if (params.cropSeason) {
+    const weedNamesText =
+      identifiedWeeds.length > 0 ? ` Identified: ${identifiedWeeds.join(", ")}.` : "";
+    cropEntries.push({
+      id: nextEntryId++,
+      season_id: params.cropSeason.id,
+      entry_type: "weed_scan",
+      title:
+        identifiedWeeds.length > 0
+          ? `Weed scan: ${identifiedWeeds.slice(0, 2).join(", ")}`
+          : "Weed identification scan",
+      notes: `Field scan found ${weedCount} likely ${weedCount === 1 ? "weed" : "weeds"} and ${cropCount} ${cropCount === 1 ? "crop" : "crops"} (${fullReport.infestation_level} infestation, ratio ${weedToCropRatio}:1).${weedNamesText}`,
+      entry_date: todayIso(),
+      image_name: resultKey,
+      cost: null,
+      quantity: null,
+      quantity_unit: "",
+      weed_count: weedCount,
+      detection_id: detectionId,
+      created_at: now,
+    });
+  }
+
+  syncDetectionsToDisk();
+
+  return {
+    record,
+    annotatedJpeg,
+    originalResizedJpeg,
+    imageWidth,
+    imageHeight,
+  };
+}
+
+async function handleSingleDetectionRoute(req: Request, res: Response): Promise<void> {
+  const userId = getAuthenticatedUserId(req)!;
+
+  let incomingImage: ReturnType<typeof extractIncomingImage>;
+  try {
+    incomingImage = extractIncomingImage(req);
+  } catch (err) {
+    if (err instanceof DetectionApiError) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    res.status(400).json({ error: "Could not read the uploaded image." });
+    return;
+  }
+
+  if (!incomingImage) {
+    res.status(400).json({ error: "Choose an image to analyze." });
+    return;
+  }
+  if (incomingImage.buffer.length === 0 || incomingImage.buffer.length > MAX_IMAGE_BYTES) {
+    res.status(400).json({ error: "Image must be smaller than 12 MB." });
+    return;
+  }
+
+  const rawConf = Number(req.body?.confidence ?? "0.25");
+  const confidence =
+    Number.isFinite(rawConf) && rawConf > 1 ? rawConf / 100 : rawConf;
+  if (!Number.isFinite(confidence) || confidence < 0.05 || confidence > 0.95) {
+    res.status(400).json({ error: "Confidence must be between 0.05 and 0.95." });
+    return;
+  }
+
+  const mode: DetectionMode =
+    String(req.body?.mode || "multi_species").toLowerCase() === "binary"
+      ? "binary"
+      : "multi_species";
+  const customLabels = sanitizeCustomLabels(req.body?.custom_labels ?? req.body?.customLabels);
+  const rawEngine = String(req.body?.engine || "auto").toLowerCase();
+  const enginePreference: "auto" | "local_cv" | "gemini" =
+    rawEngine === "local_cv" || rawEngine === "gemini" ? rawEngine : "auto";
+
+  const seasonIdText = String(req.body?.season_id || "").trim();
+  let cropSeason: CropSeasonRecord | null = null;
+  if (seasonIdText) {
+    const seasonId = Number(seasonIdText);
+    cropSeason = Number.isInteger(seasonId) ? getSeasonForUser(seasonId, userId) : null;
+    if (!cropSeason) {
+      res.status(404).json({ error: "Choose a valid crop season." });
+      return;
+    }
+    if (cropSeason.status !== "active") {
+      res.status(400).json({ error: "Choose an active crop season for this scan." });
+      return;
+    }
+  }
+
+  const lang = (res.locals.lang as LangCode) || "en";
+
+  try {
+    const { record, annotatedJpeg, originalResizedJpeg, imageWidth, imageHeight } =
+      await saveSingleDetection({
+        userId,
+        imageBuffer: incomingImage.buffer,
+        mimetype: incomingImage.mimetype,
+        ext: incomingImage.ext,
+        originalname: incomingImage.originalname,
+        confidence,
+        mode,
+        customLabels,
+        enginePreference,
+        lang,
+        cropSeason,
+        manualLat: req.body?.latitude,
+        manualLng: req.body?.longitude,
+        locationLabel: req.body?.location_label,
+      });
+
+    res.json({
+      ok: true,
+      detection_id: record.id,
+      detection_mode: record.detection_mode,
+      engine: record.engine,
+      detections: record.detections_list,
+      all_raw_detections: record.all_raw_detections ?? record.detections_list,
+      identified_weeds: record.identified_weeds,
+      weed_count: record.weed_count,
+      crop_count: record.crop_count,
+      weed_to_crop_ratio: record.weed_to_crop_ratio ?? 0,
+      infestation_level: record.report.infestation_level,
+      location: record.location ?? null,
+      image_width: imageWidth,
+      image_height: imageHeight,
+      field_summary: record.summary,
+      report: record.report,
+      dataset: "ravirajsinh45/crop-and-weed-detection-data-with-bounding-boxes",
+      original_image: `data:image/jpeg;base64,${originalResizedJpeg.toString("base64")}`,
+      annotated_image: `data:image/jpeg;base64,${annotatedJpeg.toString("base64")}`,
+      original_url: `/detection/${record.id}/original`,
+      result_url: `/detection/${record.id}/image`,
+      report_url: `/detection/${record.id}/report`,
+      report_download_url: `/detection/${record.id}/report.txt`,
+      csv_export_url: "/api/export",
+    });
+  } catch (err) {
+    if (err instanceof DetectionApiError) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    console.error("Detection route error:", err instanceof Error ? err.message : err);
+    res.status(500).json({ error: "Could not analyze this image. Please try again." });
+  }
+}
+
+app.post("/api/recognize", requireLogin, maybeUploadSingleImage, handleSingleDetectionRoute);
+app.post("/api/detect", requireLogin, maybeUploadSingleImage, handleSingleDetectionRoute);
+
+// Async batch / video-frame detection queue
+app.post("/api/jobs/batch", requireLogin, async (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const rawFrames = Array.isArray(req.body?.frames) ? req.body.frames : [];
+  if (rawFrames.length === 0 || rawFrames.length > 20) {
+    res.status(400).json({ error: "Submit between 1 and 20 frames or images per batch job." });
+    return;
+  }
+
+  const kind: "batch_images" | "video_frames" =
+    req.body?.kind === "video_frames" ? "video_frames" : "batch_images";
+  const mode: DetectionMode =
+    String(req.body?.mode || "multi_species").toLowerCase() === "binary"
+      ? "binary"
+      : "multi_species";
+  const rawConf = Number(req.body?.confidence ?? "0.25");
+  const confidence = Math.min(0.95, Math.max(0.05, Number.isFinite(rawConf) ? (rawConf > 1 ? rawConf / 100 : rawConf) : 0.25));
+  const customLabels = sanitizeCustomLabels(req.body?.custom_labels ?? req.body?.customLabels);
+  const lang = (res.locals.lang as LangCode) || "en";
+  const manualLat = req.body?.latitude;
+  const manualLng = req.body?.longitude;
+  const locationLabel = req.body?.location_label;
+
+  const decodedFrames: Array<{
+    fileName: string;
+    buffer: Buffer;
+    mimetype: string;
+    timestampSec?: number;
+  }> = [];
+
+  for (let i = 0; i < rawFrames.length; i++) {
+    const item = rawFrames[i] as {
+      imageBase64?: unknown;
+      fileName?: unknown;
+      timestampSec?: unknown;
+    };
+    const b64 = typeof item?.imageBase64 === "string" ? item.imageBase64.trim() : "";
+    if (!b64) continue;
+    let mime = "image/jpeg";
+    let payload = b64;
+    const match = b64.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+    if (match) {
+      mime = match[1].toLowerCase();
+      payload = match[2];
+    }
+    if (!ALLOWED_MIMETYPES.has(mime)) continue;
+    const buf = Buffer.from(payload, "base64");
+    if (!buf.length || buf.length > MAX_IMAGE_BYTES) continue;
+    decodedFrames.push({
+      fileName:
+        typeof item.fileName === "string" && item.fileName.trim()
+          ? path.basename(item.fileName.trim()).slice(0, 60)
+          : `frame_${String(i + 1).padStart(2, "0")}.jpg`,
+      buffer: buf,
+      mimetype: mime,
+      timestampSec:
+        typeof item.timestampSec === "number" && Number.isFinite(item.timestampSec)
+          ? Number(item.timestampSec.toFixed(2))
+          : undefined,
+    });
+  }
+
+  if (decodedFrames.length === 0) {
+    res.status(400).json({ error: "No valid JPG, PNG, or WebP frames were provided." });
+    return;
+  }
+
+  const job = enqueueAsyncDetectionJob({
+    userId,
+    kind,
+    mode,
+    confidence,
+    frames: decodedFrames,
+    processFrame: async (frame, index) => {
+      const { record, imageWidth, imageHeight } = await saveSingleDetection({
+        userId,
+        imageBuffer: frame.buffer,
+        mimetype: frame.mimetype,
+        ext: ".jpg",
+        originalname: frame.fileName,
+        confidence,
+        mode,
+        customLabels,
+        enginePreference: "local_cv",
+        lang,
+        cropSeason: null,
+        manualLat,
+        manualLng,
+        locationLabel: locationLabel || (frame.timestampSec !== undefined ? `Video @ ${frame.timestampSec}s` : undefined),
+      });
+      return {
+        index,
+        fileName: record.image_name,
+        timestampSec: frame.timestampSec,
+        detection_id: record.id,
+        weed_count: record.weed_count,
+        crop_count: record.crop_count,
+        weed_to_crop_ratio: record.weed_to_crop_ratio ?? 0,
+        infestation_level: record.report.infestation_level,
+        identified_weeds: record.identified_weeds,
+        detections: record.detections_list,
+        all_raw_detections: record.all_raw_detections ?? record.detections_list,
+        result_url: `/detection/${record.id}/image`,
+        original_url: `/detection/${record.id}/original`,
+        report_url: `/detection/${record.id}/report`,
+        image_width: imageWidth,
+        image_height: imageHeight,
+      };
+    },
+  });
+
+  res.status(202).json({
+    ok: true,
+    job_id: job.id,
+    status: job.status,
+    total_frames: job.total_frames,
+    poll_url: `/api/jobs/${job.id}`,
+  });
+});
+
+app.get("/api/jobs", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  res.json({
+    ok: true,
+    jobs: listAsyncJobsForUser(userId),
+  });
+});
+
+app.get("/api/jobs/:jobId", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const jobId = String(req.params.jobId || "");
+  const job = getAsyncJobForUser(jobId, userId);
+  if (!job) {
+    res.status(404).json({ error: "Job not found." });
+    return;
+  }
+  res.json({ ok: true, job });
+});
+
+// Field Analytics & History API (powers Chart.js & Leaflet.js)
+app.get("/api/history", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const userDetections = detections
+    .filter((d) => d.user_id === userId)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+  const totalWeeds = userDetections.reduce((sum, d) => sum + d.weed_count, 0);
+  const totalCrops = userDetections.reduce((sum, d) => sum + d.crop_count, 0);
+  const overallRatio = computeWeedToCropRatio(totalWeeds, totalCrops);
+  const avgWeeds = userDetections.length ? totalWeeds / userDetections.length : 0;
+  const overallSeverity =
+    userDetections.length === 0
+      ? "Low"
+      : computeInfestationLevel(
+          Math.round(avgWeeds),
+          Math.max(1, Math.round(totalCrops / userDetections.length))
+        );
+
+  const speciesTotals = new Map<string, number>();
+  for (const det of userDetections) {
+    const breakdown = det.report?.species_breakdown || [];
+    for (const sp of breakdown) {
+      if (sp.class_name === "Weed") {
+        speciesTotals.set(sp.identity, (speciesTotals.get(sp.identity) || 0) + sp.count);
+      }
+    }
+  }
+
+  const speciesDistribution = Array.from(speciesTotals.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([label, count]) => ({ label, count }));
+
+  const history = userDetections.map((d) => ({
+    id: d.id,
+    report_code: d.report?.report_code || `FN-${String(d.id).padStart(4, "0")}`,
+    image_name: d.image_name,
+    weed_count: d.weed_count,
+    crop_count: d.crop_count,
+    weed_to_crop_ratio: d.weed_to_crop_ratio ?? computeWeedToCropRatio(d.weed_count, d.crop_count),
+    infestation_level: d.report?.infestation_level || "Low",
+    weed_pressure_percent: d.report?.weed_pressure_percent ?? 0,
+    detection_mode: d.detection_mode || "multi_species",
+    engine: d.engine || "Local CV Fallback",
+    confidence: d.confidence,
+    identified_weeds: d.identified_weeds,
+    location: d.location ?? null,
+    created_at: d.created_at,
+    result_url: `/detection/${d.id}/image`,
+    report_url: `/detection/${d.id}/report`,
+  }));
+
+  res.json({
+    ok: true,
+    summary: {
+      total_scans: userDetections.length,
+      total_weeds: totalWeeds,
+      total_crops: totalCrops,
+      weed_to_crop_ratio: overallRatio,
+      infestation_severity: overallSeverity,
+      geotagged_scans: history.filter((h) => Boolean(h.location)).length,
+    },
+    model_status: getModelStatus(),
+    species_distribution: speciesDistribution,
+    history,
+  });
+});
+
+// Update or drop manual GPS pin for a detection scan on the Leaflet field map
+app.patch("/api/detections/:detection_id/location", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const detectionId = Number(req.params.detection_id);
+  const record = Number.isInteger(detectionId)
+    ? detections.find((d) => d.id === detectionId && d.user_id === userId)
+    : undefined;
+  if (!record) {
+    res.status(404).json({ error: "Detection scan not found." });
+    return;
+  }
+
+  const parsed = parseManualGps(req.body?.latitude, req.body?.longitude, req.body?.label);
+  if (!parsed) {
+    res.status(400).json({ error: "Provide valid latitude (-90..90) and longitude (-180..180)." });
+    return;
+  }
+  record.location = parsed;
+  syncDetectionsToDisk();
+  res.json({ ok: true, detection_id: record.id, location: record.location });
+});
+
+// CSV Export of weed detection summaries & GPS hotspots
+app.get("/api/export", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const userDetections = detections
+    .filter((d) => d.user_id === userId)
+    .sort((a, b) => b.id - a.id);
+
+  const lines: string[] = [
+    [
+      "Report Code",
+      "Timestamp",
+      "Image Name",
+      "Mode",
+      "Engine",
+      "Confidence Threshold",
+      "Weed Count",
+      "Crop Count",
+      "Weed-to-Crop Ratio",
+      "Infestation Severity",
+      "Weed Pressure %",
+      "Identified Species",
+      "Latitude",
+      "Longitude",
+      "GPS Source",
+      "Field Label",
+    ]
+      .map(csvCell)
+      .join(","),
+  ];
+
+  for (const det of userDetections) {
+    const ratio = det.weed_to_crop_ratio ?? computeWeedToCropRatio(det.weed_count, det.crop_count);
+    lines.push(
+      [
+        det.report?.report_code || `FN-${String(det.id).padStart(4, "0")}`,
+        det.created_at,
+        det.image_name,
+        det.detection_mode || "multi_species",
+        det.engine || "Local CV",
+        det.confidence,
+        det.weed_count,
+        det.crop_count,
+        ratio,
+        det.report?.infestation_level || "Low",
+        det.report?.weed_pressure_percent ?? 0,
+        (det.identified_weeds || []).join("; "),
+        det.location?.latitude ?? "",
+        det.location?.longitude ?? "",
+        det.location?.source ?? "",
+        det.location?.label ?? "",
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+  }
+
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="fieldnote_weed_detections.csv"');
+  res.send(lines.join("\n"));
+});
+
+// Native HTML form fallback for weed image analysis (redirects straight to the full report page)
 app.post(
-  "/api/recognize",
+  "/recognize",
   requireLogin,
   upload.single("image"),
   async (req: Request, res: Response) => {
-    const userId = getSession(req).userId!;
-    if (!req.file || !req.file.buffer) {
-      res.status(400).json({ error: "Choose an image to analyze." });
-      return;
-    }
-    const ext = resolveSafeImageExt(req.file);
-    if (!ext) {
-      res.status(400).json({ error: "Upload a JPG, PNG, or WebP image." });
-      return;
-    }
-    if (!req.file.buffer || req.file.buffer.length === 0 || req.file.buffer.length > MAX_IMAGE_BYTES) {
-      res.status(400).json({ error: "Image must be smaller than 12 MB." });
-      return;
-    }
-
-    const confidence = Number(req.body.confidence ?? "0.25");
-    if (!Number.isFinite(confidence) || confidence < 0.05 || confidence > 0.95) {
-      res.status(400).json({ error: "Confidence must be between 0.05 and 0.95." });
-      return;
-    }
-
-    const seasonIdText = String(req.body.season_id || "").trim();
-    let cropSeason: CropSeasonRecord | null = null;
-    if (seasonIdText) {
-      const seasonId = Number(seasonIdText);
-      cropSeason = Number.isInteger(seasonId) ? getSeasonForUser(seasonId, userId) : null;
-      if (!cropSeason) {
-        res.status(404).json({ error: "Choose a valid crop season." });
-        return;
-      }
-      if (cropSeason.status !== "active") {
-        res.status(400).json({ error: "Choose an active crop season for this scan." });
-        return;
-      }
-    }
-
-    const lang = (res.locals.lang as LangCode) || "en";
-
+    const userId = getAuthenticatedUserId(req)!;
     try {
-      const {
-        detections: foundBoxes,
-        identifiedWeeds,
-        weedCount,
-        cropCount,
-        fieldSummary,
-        annotatedJpeg,
-      } = await analyzeFieldPhoto(req.file.buffer, confidence, lang);
-
-      const safeOrigName = path.basename(req.file.originalname).slice(0, 60) || `scan${ext}`;
-      const origKey = `${crypto.randomUUID().replace(/-/g, "")}${ext}`;
-      const resultKey = `${crypto.randomUUID().replace(/-/g, "")}.jpg`;
-
-      uploadedImages.set(origKey, {
-        buffer: req.file.buffer,
-        mimetype: req.file.mimetype,
-      });
-      uploadedImages.set(resultKey, {
-        buffer: annotatedJpeg,
-        mimetype: "image/jpeg",
-      });
-
-      const now = new Date().toISOString();
-      const detectionId = nextDetectionId++;
-      detections.push({
-        id: detectionId,
-        user_id: userId,
-        image_name: safeOrigName,
-        result_name: resultKey,
-        weed_count: weedCount,
-        crop_count: cropCount,
-        identified_weeds: identifiedWeeds,
-        summary: fieldSummary,
-        confidence,
-        season_id: cropSeason ? cropSeason.id : null,
-        created_at: now,
-      });
-
-      if (cropSeason) {
-        const weedNamesText =
-          identifiedWeeds.length > 0 ? ` Identified: ${identifiedWeeds.join(", ")}.` : "";
-        cropEntries.push({
-          id: nextEntryId++,
-          season_id: cropSeason.id,
-          entry_type: "weed_scan",
-          title:
-            identifiedWeeds.length > 0
-              ? `Weed scan: ${identifiedWeeds.slice(0, 2).join(", ")}`
-              : "Weed identification scan",
-          notes: `Field scan found ${weedCount} likely ${weedCount === 1 ? "weed" : "weeds"} and ${cropCount} ${cropCount === 1 ? "crop" : "crops"}.${weedNamesText}`,
-          entry_date: todayIso(),
-          image_name: resultKey,
-          cost: null,
-          quantity: null,
-          quantity_unit: "",
-          weed_count: weedCount,
-          detection_id: detectionId,
-          created_at: now,
-        });
-      }
-
-      const b64 = annotatedJpeg.toString("base64");
-      res.json({
-        ok: true,
-        detection_id: detectionId,
-        detections: foundBoxes,
-        identified_weeds: identifiedWeeds,
-        weed_count: weedCount,
-        crop_count: cropCount,
-        field_summary: fieldSummary,
-        dataset: "ravirajsinh45/crop-and-weed-detection-data-with-bounding-boxes",
-        annotated_image: `data:image/jpeg;base64,${b64}`,
-        result_url: `/detection/${detectionId}/image`,
-      });
-    } catch (err) {
-      if (err instanceof DetectionApiError) {
-        res.status(err.statusCode).json({ error: err.message });
+      const incomingImage = extractIncomingImage(req);
+      if (!incomingImage) {
+        flash(req, "Choose an image to analyze.", "error");
+        res.redirect("/recognize");
         return;
       }
-      console.error("Recognize route error:", err instanceof Error ? err.message : err);
-      res.status(500).json({ error: "Could not analyze this image. Please try again." });
+      const rawConf = Number(req.body?.confidence ?? "25");
+      const confidence = rawConf > 1 ? Math.min(0.95, Math.max(0.05, rawConf / 100)) : Math.min(0.95, Math.max(0.05, rawConf));
+      const mode: DetectionMode =
+        String(req.body?.mode || "multi_species").toLowerCase() === "binary"
+          ? "binary"
+          : "multi_species";
+      const customLabels = sanitizeCustomLabels(req.body?.custom_labels);
+      const seasonIdText = String(req.body?.season_id || "").trim();
+      const seasonId = seasonIdText ? Number(seasonIdText) : NaN;
+      const cropSeason = Number.isInteger(seasonId) ? getSeasonForUser(seasonId, userId) : null;
+      const lang = (res.locals.lang as LangCode) || "en";
+
+      const { record } = await saveSingleDetection({
+        userId,
+        imageBuffer: incomingImage.buffer,
+        mimetype: incomingImage.mimetype,
+        ext: incomingImage.ext,
+        originalname: incomingImage.originalname,
+        confidence,
+        mode,
+        customLabels,
+        enginePreference: "auto",
+        lang,
+        cropSeason: cropSeason && cropSeason.status === "active" ? cropSeason : null,
+        manualLat: req.body?.latitude,
+        manualLng: req.body?.longitude,
+        locationLabel: req.body?.location_label,
+      });
+
+      res.redirect(`/detection/${record.id}/report`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not analyze this image.";
+      flash(req, msg, "error");
+      res.redirect("/recognize");
     }
   }
 );
 
+app.get("/detection/:detection_id/report", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const detectionId = Number(req.params.detection_id);
+  const record = Number.isInteger(detectionId)
+    ? detections.find((d) => d.id === detectionId && d.user_id === userId)
+    : undefined;
+  if (!record) {
+    res.status(404).send("Analysis report not found.");
+    return;
+  }
+  const user = users.find((u) => u.id === userId)!;
+  const season = record.season_id ? getSeasonForUser(record.season_id, userId) : null;
+  res.render("detection_report", {
+    user,
+    record,
+    season,
+  });
+});
+
+app.get("/detection/:detection_id/report.txt", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const detectionId = Number(req.params.detection_id);
+  const record = Number.isInteger(detectionId)
+    ? detections.find((d) => d.id === detectionId && d.user_id === userId)
+    : undefined;
+  if (!record) {
+    res.status(404).send("Analysis report not found.");
+    return;
+  }
+  const season = record.season_id ? getSeasonForUser(record.season_id, userId) : null;
+  const content = formatPlainTextReport(record, season);
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="fieldnote-report-${record.report.report_code.toLowerCase()}.txt"`
+  );
+  res.send(content);
+});
+
 app.get("/detection/:detection_id/image", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
   const detectionId = Number(req.params.detection_id);
   const row = Number.isInteger(detectionId)
-    ? detections.find((d) => d.id === detectionId && d.user_id === getSession(req).userId!)
+    ? detections.find((d) => d.id === detectionId && d.user_id === userId)
     : undefined;
   if (!row) {
     res.status(404).send("Detection image not found.");
@@ -2222,10 +3426,39 @@ app.get("/detection/:detection_id/image", requireLogin, (req: Request, res: Resp
   }
   const stored = uploadedImages.get(row.result_name);
   if (!stored) {
-    res.status(404).send("Detection image not found.");
+    const diskBuf = loadImageBufferFromDisk(row.result_name);
+    if (!diskBuf) {
+      res.status(404).send("Detection image not found.");
+      return;
+    }
+    res.type("image/jpeg").send(diskBuf);
     return;
   }
   res.type("image/jpeg").send(stored.buffer);
+});
+
+app.get("/detection/:detection_id/original", requireLogin, (req: Request, res: Response) => {
+  const userId = getAuthenticatedUserId(req)!;
+  const detectionId = Number(req.params.detection_id);
+  const row = Number.isInteger(detectionId)
+    ? detections.find((d) => d.id === detectionId && d.user_id === userId)
+    : undefined;
+  if (!row) {
+    res.status(404).send("Original image not found.");
+    return;
+  }
+  const key = row.original_name || row.result_name;
+  const stored = uploadedImages.get(key);
+  if (!stored) {
+    const diskBuf = loadImageBufferFromDisk(key);
+    if (!diskBuf) {
+      res.status(404).send("Original image not found.");
+      return;
+    }
+    res.type("image/jpeg").send(diskBuf);
+    return;
+  }
+  res.type(stored.mimetype).send(stored.buffer);
 });
 
 app.use("/api", (_req: Request, res: Response) => {

@@ -1,0 +1,162 @@
+<%- include('partials/header', { pageTitle: 'Analysis Report ' + record.report.report_code + ' — Fieldnote' }) %>
+<section class="report-shell shell">
+  <div class="report-top-bar no-print">
+    <a class="text-link" href="/dashboard">← Back to dashboard</a>
+    <div class="report-actions">
+      <a class="button button-outline button-small" href="/detection/<%= record.id %>/image" download="fieldnote-annotated-<%= record.report.report_code.toLowerCase() %>.jpg">Download image ↓</a>
+      <a class="button button-outline button-small" href="/detection/<%= record.id %>/report.txt" download>Download report (.txt) ↓</a>
+      <button class="button button-dark button-small" type="button" onclick="window.print()">Print / Save PDF ↗</button>
+    </div>
+  </div>
+
+  <header class="report-header">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span> FIELD IMAGE ANALYSIS REPORT · <%= record.report.report_code %></div>
+      <h1>Weed Identification &amp; <em>Agronomic Report</em></h1>
+      <p class="report-meta-row">
+        <span><strong>File:</strong> <%= record.report.image_name %> (<%= record.report.image_width %> × <%= record.report.image_height %> px)</span>
+        <span><strong>Date:</strong> <%= record.created_at.slice(0, 10) %></span>
+        <span><strong>Sensitivity:</strong> <%= Math.round(record.report.sensitivity_threshold * 100) %>%</span>
+        <% if (season) { %>
+          <span><strong>Season:</strong> <a href="/seasons/<%= season.id %>"><%= season.crop_name %><% if (season.field_name) { %> · <%= season.field_name %><% } %></a></span>
+        <% } %>
+        <% if (user.farm_name || user.state) { %>
+          <span><strong>Farm:</strong> <%= [user.farm_name, user.district, user.state].filter(Boolean).join(', ') %></span>
+        <% } %>
+      </p>
+    </div>
+  </header>
+
+  <div class="report-kpi-grid">
+    <article class="report-kpi-card report-kpi-weed">
+      <span class="stat-label">WEEDS DETECTED</span>
+      <strong class="stat-value tabular-nums"><%= record.report.weed_count %></strong>
+      <small><%= record.identified_weeds.length %> distinct weed <%= record.identified_weeds.length === 1 ? 'species' : 'species' %></small>
+    </article>
+    <article class="report-kpi-card report-kpi-crop">
+      <span class="stat-label">CROPS SPOTTED</span>
+      <strong class="stat-value tabular-nums"><%= record.report.crop_count %></strong>
+      <small>Cultivated plants identified</small>
+    </article>
+    <article class="report-kpi-card">
+      <span class="stat-label">INFESTATION SEVERITY</span>
+      <strong class="stat-value report-severity-<%= record.report.infestation_level.toLowerCase() %>"><%= record.report.infestation_level %></strong>
+      <small>Overall weed competition grade</small>
+    </article>
+    <article class="report-kpi-card">
+      <span class="stat-label">ESTIMATED WEED PRESSURE</span>
+      <strong class="stat-value tabular-nums"><%= record.report.weed_pressure_percent %>%</strong>
+      <small>Visible canopy competition</small>
+    </article>
+  </div>
+
+  <div class="report-main-grid">
+    <figure class="report-figure-card">
+      <div class="eyebrow">ANNOTATED RESULTANT IMAGE</div>
+      <img src="/detection/<%= record.id %>/image" alt="Annotated field scan <%= record.report.report_code %>">
+      <figcaption>
+        Numbered terracotta boxes highlight identified weeds; green boxes mark cultivated crop plants.
+      </figcaption>
+    </figure>
+
+    <div class="report-diagnosis-card">
+      <div class="eyebrow">EXECUTIVE DIAGNOSIS</div>
+      <h2>Field Assessment</h2>
+      <p class="report-lead"><%= record.report.field_summary %></p>
+      <div class="report-sub-block">
+        <strong>Crop Condition</strong>
+        <p><%= record.report.crop_condition %></p>
+      </div>
+      <div class="report-sub-block report-window-block">
+        <strong>Recommended Action Window</strong>
+        <p><%= record.report.action_window %></p>
+      </div>
+    </div>
+  </div>
+
+  <section class="report-section-card">
+    <div class="eyebrow">IDENTIFIED SPECIES BREAKDOWN</div>
+    <h2>Detected Weed &amp; Crop Identities</h2>
+    <% if (record.report.species_breakdown && record.report.species_breakdown.length > 0) { %>
+      <div class="report-table-wrap">
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th>Species / Identity</th>
+              <th>Type</th>
+              <th>Count</th>
+              <th>Avg Confidence</th>
+              <th>Distinguishing Features &amp; Control Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% for (const sp of record.report.species_breakdown) { %>
+              <tr>
+                <td>
+                  <strong class="species-name <%= sp.class_name === 'Weed' ? 'is-weed' : 'is-crop' %>"><%= sp.identity %></strong>
+                </td>
+                <td><%= sp.class_name %> · <%= sp.category.toUpperCase() %></td>
+                <td class="tabular-nums"><strong><%= sp.count %></strong></td>
+                <td class="tabular-nums"><%= Math.round(sp.avg_confidence * 100) %>%</td>
+                <td>
+                  <% if (sp.identifying_features) { %><div><%= sp.identifying_features %></div><% } %>
+                  <% if (sp.management_tip) { %><div class="table-tip"><b>Action:</b> <%= sp.management_tip %></div><% } %>
+                </td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <p class="report-empty-note">No individual weed or crop species exceeded the selected sensitivity threshold.</p>
+    <% } %>
+  </section>
+
+  <section class="report-section-card">
+    <div class="eyebrow">INTEGRATED WEED MANAGEMENT (IWM)</div>
+    <h2>Recommended Action Plan</h2>
+    <div class="report-plan-grid">
+      <article class="report-plan-item">
+        <span>01 · MECHANICAL &amp; MANUAL</span>
+        <h3>Physical Removal</h3>
+        <p><%= record.report.mechanical_control %></p>
+      </article>
+      <article class="report-plan-item">
+        <span>02 · ORGANIC &amp; CULTURAL</span>
+        <h3>Mulching &amp; Suppression</h3>
+        <p><%= record.report.organic_control %></p>
+      </article>
+      <article class="report-plan-item">
+        <span>03 · TARGETED CAUTION</span>
+        <h3>Chemical &amp; KVK Guidance</h3>
+        <p><%= record.report.chemical_caution %></p>
+      </article>
+      <article class="report-plan-item">
+        <span>04 · LONG-TERM PREVENTION</span>
+        <h3>Seed-Bank &amp; Bund Care</h3>
+        <p><%= record.report.preventive_measures %></p>
+      </article>
+    </div>
+  </section>
+
+  <% if (record.detections_list && record.detections_list.length > 0) { %>
+  <section class="report-section-card">
+    <div class="eyebrow">BOX-BY-BOX IMAGE INDEX</div>
+    <h2>Numbered Detections on Resultant Image</h2>
+    <div class="detection-identity-list">
+      <% record.detections_list.forEach((item, index) => { %>
+        <article class="det-identity-card <%= item.class_name === 'Weed' ? 'det-weed' : 'det-crop' %>">
+          <div class="det-identity-head">
+            <span class="det-num"><%= String(index + 1).padStart(2, '0') %></span>
+            <strong><%= item.identity %></strong>
+            <span class="det-meta-badge"><%= item.class_name %> · <%= item.category.toUpperCase() %> · <%= Math.round(item.confidence * 100) %>%</span>
+          </div>
+          <% if (item.identifying_features) { %><p class="det-identity-feature"><%= item.identifying_features %></p><% } %>
+          <% if (item.management_tip) { %><p class="det-identity-tip"><b>Control note:</b> <%= item.management_tip %></p><% } %>
+        </article>
+      <% }); %>
+    </div>
+  </section>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

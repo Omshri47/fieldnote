@@ -26,7 +26,7 @@
             <div class="timeline-entry-meta"><span><%= entry.entry_date %></span><span class="timeline-kind"><%= entry.entry_type === 'weed_scan' ? 'WEED SCAN' : (entryTypes[entry.entry_type] || entry.entry_type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())) %></span></div>
             <h3><%= entry.title %></h3>
             <% if (entry.notes) { %><p><%= entry.notes %></p><% } %>
-            <% if (entry.weed_count !== null) { %><div class="scan-timeline-result"><strong><%= entry.weed_count %></strong> likely <%= entry.weed_count === 1 ? 'weed' : 'weeds' %> highlighted <a href="/crop-entry/<%= entry.id %>/image">View scan ↗</a></div><% } %>
+            <% if (entry.weed_count !== null) { %><div class="scan-timeline-result"><strong><%= entry.weed_count %></strong> likely <%= entry.weed_count === 1 ? 'weed' : 'weeds' %> highlighted <% if (entry.detection_id) { %><a href="/detection/<%= entry.detection_id %>/report">View full report ↗</a><% } else { %><a href="/crop-entry/<%= entry.id %>/image">View scan ↗</a><% } %></div><% } %>
             <% if (entry.quantity !== null) { %><div class="entry-facts"><span><%= Number(entry.quantity.toPrecision(6)) %> <%= entry.quantity_unit %></span></div><% } %>
             <% if (entry.cost !== null) { %><div class="entry-facts"><span>Cost recorded: <%= entry.cost.toFixed(2) %></span></div><% } %>
             <% if (entry.image_name) { %><a class="timeline-image-link" href="/crop-entry/<%= entry.id %>/image"><img src="/crop-entry/<%= entry.id %>/image" alt="Photo attached to <%= entry.title %>"><span>Open photo ↗</span></a><% } %>

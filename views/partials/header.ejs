@@ -12,6 +12,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
+  <script>
+    (function(){
+      try {
+        var saved = localStorage.getItem('fieldnote_theme');
+        if (saved === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -32,6 +40,10 @@
       <% } %>
     </nav>
     <div class="header-actions">
+      <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle dark mode" title="Toggle light / dark theme">
+        <span class="theme-icon-sun" aria-hidden="true">☀</span>
+        <span class="theme-icon-moon" aria-hidden="true">☾</span>
+      </button>
       <form action="/language" method="post" class="lang-switch-form">
         <input type="hidden" name="next" value="<%= currentPath || '/' %>">
         <select name="lang" class="lang-select" aria-label="<%= t.nav.languageLabel %>" data-lang-select>
