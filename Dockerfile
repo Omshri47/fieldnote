@@ -24,6 +24,6 @@ ENV PORT=3000
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -fsS http://localhost:3000/ || exit 1
+  CMD sh -c 'curl -fsS "http://localhost:${PORT:-3000}/" || exit 1'
 
-CMD ["npx", "tsx", "server.ts"]
+CMD ["node", "server.ts"]

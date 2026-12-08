@@ -20,8 +20,8 @@ import {
   type LangCode,
   normalizeLang,
   SUPPORTED_LANGUAGES,
-} from "./src/i18n/translations.js";
-import { signJwtToken, verifyJwtToken } from "./src/auth/jwt.js";
+} from "./src/i18n/translations.ts";
+import { signJwtToken, verifyJwtToken } from "./src/auth/jwt.ts";
 import {
   computeInfestationLevel,
   computeWeedToCropRatio,
@@ -31,7 +31,7 @@ import {
   renderAnnotatedImage,
   runLocalCvDetection,
   sanitizeCustomLabels,
-} from "./src/cv/detector.js";
+} from "./src/cv/detector.ts";
 import {
   extractExifGps,
   type GpsLocation,
@@ -40,12 +40,12 @@ import {
   parseManualGps,
   persistDetectionsSnapshot,
   saveImageBufferToDisk,
-} from "./src/db/persistence.js";
+} from "./src/db/persistence.ts";
 import {
   enqueueAsyncDetectionJob,
   getAsyncJobForUser,
   listAsyncJobsForUser,
-} from "./src/jobs/queue.js";
+} from "./src/jobs/queue.ts";
 
 interface FlashMessage {
   category: "error" | "success";

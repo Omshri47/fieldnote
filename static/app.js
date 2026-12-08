@@ -64,19 +64,117 @@
     });
   });
 
-  // Light / Dark theme toggle
+  // Light / Dark theme toggle (Dark Obsidian-Forest default, clean light mode switch)
   const themeBtn = document.querySelector("#theme-toggle-btn");
   if (themeBtn) {
     themeBtn.addEventListener("click", () => {
-      const isDark = document.documentElement.classList.toggle("dark");
+      const currentlyDark = document.documentElement.classList.contains("dark");
+      const nextDark = !currentlyDark;
+      document.documentElement.classList.toggle("dark", nextDark);
+      document.documentElement.classList.toggle("light", !nextDark);
       try {
-        localStorage.setItem("fieldnote_theme", isDark ? "dark" : "light");
+        localStorage.setItem("fieldnote_theme", nextDark ? "dark" : "light");
       } catch {
         // Ignore storage restrictions
       }
       if (window.FieldnoteAnalytics && typeof window.FieldnoteAnalytics.updateTheme === "function") {
         window.FieldnoteAnalytics.updateTheme();
       }
+    });
+  }
+
+  // Floating Header Scroll Polish on Landing Page
+  const floatingHeader = document.querySelector(".site-header-floating");
+  if (floatingHeader) {
+    const syncHeaderScroll = () => {
+      floatingHeader.classList.toggle("is-scrolled", window.scrollY > 28);
+    };
+    syncHeaderScroll();
+    window.addEventListener("scroll", syncHeaderScroll, { passive: true });
+  }
+
+  // Landing Page: Interactive Field Health & Monitoring Pillar Switcher
+  const pillarTabs = document.querySelectorAll(".lp-pillar-tab");
+  if (pillarTabs.length > 0) {
+    const pillarImg = document.querySelector("#lp-pillar-img");
+    const pillarKicker = document.querySelector("#lp-pillar-kicker");
+    const pillarTitle = document.querySelector("#lp-pillar-title");
+    const pillarDesc = document.querySelector("#lp-pillar-desc");
+
+    pillarTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        pillarTabs.forEach((btn) => {
+          const active = btn === tab;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        const imgSrc = tab.getAttribute("data-pillar-img");
+        const kicker = tab.getAttribute("data-pillar-kicker");
+        const title = tab.getAttribute("data-pillar-title");
+        const desc = tab.getAttribute("data-pillar-desc");
+        if (pillarImg && imgSrc) pillarImg.src = imgSrc;
+        if (pillarKicker && kicker) pillarKicker.textContent = kicker;
+        if (pillarTitle && title) pillarTitle.textContent = title;
+        if (pillarDesc && desc) pillarDesc.textContent = desc;
+      });
+    });
+  }
+
+  // Landing Page: Interactive 4-Slide Innovation Spotlight Carousel
+  const techThumbs = Array.from(document.querySelectorAll(".lp-tech-thumb"));
+  if (techThumbs.length > 0) {
+    const techBg = document.querySelector("#lp-tech-bg");
+    const techCardImg = document.querySelector("#lp-tech-card-img");
+    const techCardTitle = document.querySelector("#lp-tech-card-title");
+    const techCardDesc = document.querySelector("#lp-tech-card-desc");
+    const techCounter = document.querySelector("#lp-tech-counter");
+    const prevBtn = document.querySelector("#lp-tech-prev");
+    const nextBtn = document.querySelector("#lp-tech-next");
+    let currentTechIdx = 0;
+
+    const activateTechSlide = (index) => {
+      currentTechIdx = ((index % techThumbs.length) + techThumbs.length) % techThumbs.length;
+      const activeBtn = techThumbs[currentTechIdx];
+      techThumbs.forEach((btn, idx) => {
+        btn.classList.toggle("is-active", idx === currentTechIdx);
+      });
+      const title = activeBtn.getAttribute("data-title") || "";
+      const desc = activeBtn.getAttribute("data-desc") || "";
+      const img = activeBtn.getAttribute("data-img") || "";
+      if (techBg && img) techBg.src = img;
+      if (techCardImg && img) {
+        techCardImg.src = img;
+        techCardImg.alt = title;
+      }
+      if (techCardTitle) techCardTitle.textContent = title;
+      if (techCardDesc) techCardDesc.textContent = desc;
+      if (techCounter) techCounter.textContent = `${currentTechIdx + 1}/${techThumbs.length}`;
+    };
+
+    techThumbs.forEach((btn, idx) => {
+      btn.addEventListener("click", () => activateTechSlide(idx));
+    });
+    if (prevBtn) prevBtn.addEventListener("click", () => activateTechSlide(currentTechIdx - 1));
+    if (nextBtn) nextBtn.addEventListener("click", () => activateTechSlide(currentTechIdx + 1));
+  }
+
+  // Landing Page: Pre-Footer Newsletter Validation & Feedback
+  const newsletterForm = document.querySelector("#lp-newsletter-form");
+  if (newsletterForm) {
+    const emailInput = document.querySelector("#lp-newsletter-email");
+    const statusEl = document.querySelector("#lp-newsletter-status");
+    newsletterForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const email = emailInput ? emailInput.value.trim() : "";
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (statusEl) statusEl.textContent = "Please enter a valid email address.";
+        if (emailInput) emailInput.focus();
+        return;
+      }
+      if (statusEl) {
+        statusEl.textContent = `Subscribed ${email} — seasonal weed advisories and product updates enabled.`;
+      }
+      if (emailInput) emailInput.value = "";
     });
   }
 

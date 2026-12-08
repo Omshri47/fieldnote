@@ -1,65 +1,88 @@
 <!doctype html>
-<html lang="<%= lang || 'en' %>">
+<html lang="<%= lang || 'en' %>" class="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f8f3">
-  <meta name="description" content="A field journal and crop season tracker with weed identification support.">
-  <meta property="og:title" content="Fieldnote">
-  <meta property="og:description" content="A field journal and crop season tracker with weed identification support.">
-  <title><%= typeof pageTitle !== 'undefined' ? pageTitle : 'Fieldnote — weed intelligence' %></title>
+  <meta name="theme-color" content="#090d0a">
+  <meta name="description" content="Precision agriculture weed detection, geolocated field mapping, and crop season journal in 11 Indian languages.">
+  <meta property="og:title" content="Fieldnote — Precision Agriculture &amp; Weed Intelligence">
+  <meta property="og:description" content="Precision agriculture weed detection, geolocated field mapping, and crop season journal in 11 Indian languages.">
+  <title><%= typeof pageTitle !== 'undefined' ? pageTitle : 'Fieldnote — Precision Agriculture & Weed Intelligence' %></title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230d1710'/%3E%3Cpath d='M8 13V9.5A1.5 1.5 0 0 1 9.5 8H13M23 8h3.5A1.5 1.5 0 0 1 28 9.5V13M28 23v3.5a1.5 1.5 0 0 1-1.5 1.5H23M13 28H9.5A1.5 1.5 0 0 1 8 26.5V23' stroke='%2386c959' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M18 25c0-6.5 3.6-11.2 9-12.5-1.2 6.8-4.4 11.4-9 12.5Z' fill='%23b6df7e'/%3E%3Cpath d='M18 25c0-4.8-2.6-8.4-7-9.6.8 5.2 3.2 8.7 7 9.6Z' fill='%234ade80'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,500&family=JetBrains+Mono:wght@500;600&family=Noto+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
   <script>
     (function(){
       try {
         var saved = localStorage.getItem('fieldnote_theme');
-        if (saved === 'dark') document.documentElement.classList.add('dark');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.add('dark');
+          document.documentElement.classList.remove('light');
+        }
       } catch (e) {}
     })();
   </script>
 </head>
-<body>
-  <header class="site-header">
-    <a class="brand" href="/" aria-label="Fieldnote home">
-      <span class="brand-mark"><span></span><span></span><span></span></span>
-      <span>fieldnote<span class="brand-period">.</span></span>
-    </a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <% if (currentUserId) { %>
-        <a href="/dashboard" class="<%= currentPath === '/dashboard' ? 'is-active' : '' %>"><%= t.nav.dashboard %></a>
-        <a href="/seasons" class="<%= currentPath.startsWith('/seasons') ? 'is-active' : '' %>"><%= t.nav.journal %></a>
-        <a href="/recognize" class="<%= currentPath === '/recognize' ? 'is-active' : '' %>"><%= t.nav.identify %></a>
-        <a href="/studio" class="<%= currentPath === '/studio' ? 'is-active' : '' %>"><%= t.nav.studio %></a>
-        <a href="/profile" class="<%= currentPath === '/profile' ? 'is-active' : '' %>"><%= t.nav.profile %></a>
-      <% } else { %>
-        <a href="/#how-it-works"><%= t.nav.howItWorks %></a>
-        <a href="/#about"><%= t.nav.about %></a>
-      <% } %>
-    </nav>
-    <div class="header-actions">
-      <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle dark mode" title="Toggle light / dark theme">
-        <span class="theme-icon-sun" aria-hidden="true">☀</span>
-        <span class="theme-icon-moon" aria-hidden="true">☾</span>
-      </button>
-      <form action="/language" method="post" class="lang-switch-form">
-        <input type="hidden" name="next" value="<%= currentPath || '/' %>">
-        <select name="lang" class="lang-select" aria-label="<%= t.nav.languageLabel %>" data-lang-select>
-          <% for (const item of languages) { %>
-            <option value="<%= item.code %>" <%= lang === item.code ? 'selected' : '' %>><%= item.nativeName %></option>
-          <% } %>
-        </select>
-      </form>
-      <% if (currentUserId) { %>
-        <form action="/logout" method="post"><button class="button button-outline button-small" type="submit"><%= t.nav.signOut %></button></form>
-      <% } else { %>
-        <a class="sign-in-link" href="/login"><%= t.nav.signIn %></a>
-        <a class="button button-dark button-small" href="/register"><%= t.nav.getStarted %> <span aria-hidden="true">↗</span></a>
-      <% } %>
+<body class="<%= currentPath === '/' ? 'page-landing' : 'page-app' %>">
+  <header class="site-header <%= currentPath === '/' ? 'site-header-floating' : '' %>" id="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="/" aria-label="Fieldnote home">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="36" height="36" rx="10" class="logo-bg"/>
+            <path d="M8.5 13V10A1.5 1.5 0 0 1 10 8.5H13M23 8.5H26A1.5 1.5 0 0 1 27.5 10V13M27.5 23V26A1.5 1.5 0 0 1 26 27.5H23M13 27.5H10A1.5 1.5 0 0 1 8.5 26V23" class="logo-reticle" stroke-width="1.75" stroke-linecap="round"/>
+            <path d="M18 25.5C18 19.2 21.4 14.6 26.6 13.2C25.5 19.8 22.4 24.3 18 25.5Z" class="logo-leaf-primary"/>
+            <path d="M18 25.5C18 20.8 15.5 17.2 11.2 16C12 21 14.3 24.5 18 25.5Z" class="logo-leaf-secondary"/>
+            <path d="M18 25.5L22.2 18.6" class="logo-vein" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-wordmark">Fieldnote</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Main navigation">
+        <% if (currentUserId) { %>
+          <a href="/dashboard" class="<%= currentPath === '/dashboard' ? 'is-active' : '' %>"><%= t.nav.dashboard %></a>
+          <a href="/seasons" class="<%= currentPath.startsWith('/seasons') ? 'is-active' : '' %>"><%= t.nav.journal %></a>
+          <a href="/recognize" class="<%= currentPath === '/recognize' ? 'is-active' : '' %>"><%= t.nav.identify %></a>
+          <a href="/studio" class="<%= currentPath === '/studio' ? 'is-active' : '' %>"><%= t.nav.studio %></a>
+          <a href="/profile" class="<%= currentPath === '/profile' ? 'is-active' : '' %>"><%= t.nav.profile %></a>
+        <% } else { %>
+          <a href="/#home" class="<%= currentPath === '/' ? 'is-active' : '' %>">Home</a>
+          <a href="/#solutions">Solutions</a>
+          <a href="/#mission">Mission</a>
+          <a href="/#technology">Technology</a>
+          <a href="/#impact">Impact</a>
+        <% } %>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle color theme" title="Switch light / dark theme">
+          <svg class="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <form action="/language" method="post" class="lang-switch-form">
+          <input type="hidden" name="next" value="<%= currentPath || '/' %>">
+          <select name="lang" class="lang-select" aria-label="<%= t.nav.languageLabel %>" data-lang-select>
+            <% for (const item of languages) { %>
+              <option value="<%= item.code %>" <%= lang === item.code ? 'selected' : '' %>><%= item.nativeName %></option>
+            <% } %>
+          </select>
+        </form>
+        <% if (currentUserId) { %>
+          <form action="/logout" method="post"><button class="button button-outline button-small" type="submit"><%= t.nav.signOut %></button></form>
+        <% } else { %>
+          <a class="sign-in-link" href="/login"><%= t.nav.signIn %></a>
+          <a class="button button-primary button-small" href="/register"><%= t.nav.getStarted %> <span aria-hidden="true">↗</span></a>
+        <% } %>
+      </div>
     </div>
   </header>
+
   <% if (currentUserId) { %>
   <nav class="mobile-tab-bar" aria-label="Mobile navigation">
     <a href="/dashboard" class="<%= currentPath === '/dashboard' ? 'is-active' : '' %>"><%= t.nav.dashboard %></a>
@@ -69,8 +92,9 @@
     <a href="/profile" class="<%= currentPath === '/profile' ? 'is-active' : '' %>"><%= t.nav.profile %></a>
   </nav>
   <% } %>
+
   <% if (flashes && flashes.length > 0) { %>
-    <div class="flash-wrap">
+    <div class="flash-wrap" role="status" aria-live="polite">
       <% for (const item of flashes) { %><div class="flash flash-<%= item.category %>"><%= item.message %></div><% } %>
     </div>
   <% } %>

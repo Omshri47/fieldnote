@@ -54,9 +54,9 @@
     if (typeof window.Chart === "undefined" || !data) return;
 
     const dark = isDarkTheme();
-    const tickColor = dark ? "#94a3b8" : "#5c6457";
-    const gridColor = dark ? "rgba(148,163,184,0.14)" : "rgba(32,39,30,0.08)";
-    const legendColor = dark ? "#e2e8f0" : "#20271e";
+    const tickColor = dark ? "#8c9c8f" : "#5c685e";
+    const gridColor = dark ? "rgba(140, 212, 94, 0.10)" : "rgba(18, 26, 19, 0.08)";
+    const legendColor = dark ? "#f3f6f1" : "#121a13";
 
     const history = Array.isArray(data.history) ? data.history : [];
     const labels = history.map((h) => {

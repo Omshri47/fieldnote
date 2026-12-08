@@ -1,9 +1,24 @@
   </main>
+  <% if (currentPath !== '/') { %>
   <footer class="site-footer">
-    <a class="brand footer-brand" href="/"><span class="brand-mark"><span></span><span></span><span></span></span><span>fieldnote<span class="brand-period">.</span></span></a>
-    <span><%= t.footer.tagline %></span>
-    <span>© 2026 Fieldnote</span>
+    <div class="site-footer-inner">
+      <a class="brand footer-brand" href="/" aria-label="Fieldnote home">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="36" height="36" rx="10" class="logo-bg"/>
+            <path d="M8.5 13V10A1.5 1.5 0 0 1 10 8.5H13M23 8.5H26A1.5 1.5 0 0 1 27.5 10V13M27.5 23V26A1.5 1.5 0 0 1 26 27.5H23M13 27.5H10A1.5 1.5 0 0 1 8.5 26V23" class="logo-reticle" stroke-width="1.75" stroke-linecap="round"/>
+            <path d="M18 25.5C18 19.2 21.4 14.6 26.6 13.2C25.5 19.8 22.4 24.3 18 25.5Z" class="logo-leaf-primary"/>
+            <path d="M18 25.5C18 20.8 15.5 17.2 11.2 16C12 21 14.3 24.5 18 25.5Z" class="logo-leaf-secondary"/>
+            <path d="M18 25.5L22.2 18.6" class="logo-vein" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-wordmark">Fieldnote</span>
+      </a>
+      <span class="footer-tagline"><%= t.footer.tagline %></span>
+      <span class="footer-copy">© 2026 Fieldnote · Precision Agriculture</span>
+    </div>
   </footer>
+  <% } %>
   <% if (currentUserId && firebaseClientConfig) { %>
   <script>
     window.__FIELDNOTE_FIREBASE__ = <%- JSON.stringify(firebaseClientConfig) %>;

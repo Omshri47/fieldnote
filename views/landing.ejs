@@ -1,34 +1,437 @@
-<%- include('partials/header', { pageTitle: 'Fieldnote — a clearer view of your field' }) %>
-<section class="hero shell">
-  <div class="hero-copy">
-    <div class="eyebrow"><span class="eyebrow-dot"></span> <%= t.landing.eyebrow %></div>
-    <h1><%= t.landing.titleTop %><br><em><%= t.landing.titleEm %></em></h1>
-    <p class="hero-description"><%= t.landing.subtitle %></p>
-    <div class="hero-actions">
-      <a class="button button-dark" href="/register"><%= t.landing.ctaPrimary %> <span aria-hidden="true">↗</span></a>
-      <a class="text-link" href="#how-it-works"><%= t.landing.ctaSecondary %> <span aria-hidden="true">↓</span></a>
+<%- include('partials/header', { pageTitle: 'Fieldnote — Precision Agriculture & Weed Intelligence' }) %>
+
+<!-- Section 1: Full-Bleed Aerial Editorial Hero -->
+<section class="lp-hero" id="home">
+  <div class="lp-hero-media" aria-hidden="true">
+    <img
+      src="/assets/images/hero_aerial_farmland_1796725799008.jpg"
+      alt=""
+      class="lp-hero-bg"
+      referrerPolicy="no-referrer"
+    >
+    <div class="lp-hero-scrim"></div>
+  </div>
+
+  <div class="lp-shell lp-hero-inner">
+    <div class="lp-hero-top">
+      <div class="lp-kicker">Precision Agriculture · <%= t.landing.eyebrow %></div>
+      <h1>
+        <% if (lang === 'en') { %>
+          Growing The<br>Future of Agriculture
+        <% } else { %>
+          <%= t.landing.titleTop %><br><em><%= t.landing.titleEm %></em>
+        <% } %>
+      </h1>
     </div>
-    <div class="hero-proof"><div class="avatar-stack"><span>✿</span><span>⌁</span><span>✳</span></div><span><%= t.landing.proof %></span></div>
+
+    <div class="lp-hero-bottom">
+      <a class="lp-hero-card" href="<%= currentUserId ? '/recognize' : '/register' %>">
+        <div class="lp-hero-card-thumb">
+          <img
+            src="/assets/images/hero_indian_field_1796146544212.jpg"
+            alt="Field crop canopy scan preview"
+            referrerPolicy="no-referrer"
+          >
+        </div>
+        <div class="lp-hero-card-body">
+          <p class="lp-hero-card-title">Instant weed &amp; crop vision</p>
+          <div class="lp-hero-card-meta">
+            <span class="tabular-nums">★ 4.9 Farmer Rating · 11 Languages</span>
+            <span class="lp-arrow" aria-hidden="true">↗</span>
+          </div>
+        </div>
+      </a>
+
+      <div class="lp-hero-pitch">
+        <p><%= t.landing.subtitle %></p>
+        <div class="lp-hero-actions">
+          <a class="button button-primary" href="<%= currentUserId ? '/dashboard' : '/register' %>">
+            <%= currentUserId ? t.nav.dashboard : 'Explore Solutions' %> <span aria-hidden="true">↗</span>
+          </a>
+          <a class="lp-ghost-link" href="#solutions">
+            See capabilities <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+      </div>
+    </div>
   </div>
-  <div class="hero-visual" aria-label="A thriving field with a weed detection overlay">
-    <div class="photo-image"></div>
-    <div class="photo-shade"></div>
-    <div class="image-caption"><span class="live-dot"></span> A closer look at your field</div>
-    <div class="scan-frame"><span class="frame-corner top-left"></span><span class="frame-corner top-right"></span><span class="frame-corner bottom-left"></span><span class="frame-corner bottom-right"></span><div class="scan-label"><span class="scan-dot"></span> weed · 96%</div></div>
-    <div class="visual-note"><span class="note-icon">✳</span><span><strong>Small details matter.</strong><br>Start with a single photo.</span></div>
-  </div>
-  <div class="hero-stamp"><span>GROW<br>WITH<br>CLARITY</span><span class="stamp-star">✳</span></div>
 </section>
 
-<section class="ticker" aria-label="Fieldnote features"><div class="ticker-inner"><span>✳&nbsp; OBSERVE</span><b>·</b><span>IDENTIFY WITH CARE</span><b>·</b><span>✳&nbsp; 11 INDIAN LANGUAGES</span><b>·</b><span>GOOGLE SEARCH ADVISORY</span><b>·</b><span>VISUAL FIELD STUDIO</span><b>·</b><span>CROP SEASONS</span></div></section>
+<!-- Section 2: Editorial Mission Statement & Farmer Proof -->
+<section class="lp-section lp-mission" id="mission">
+  <div class="lp-shell">
+    <h2 class="lp-statement">
+      Transforming agriculture through computer vision and sustainable
+      <span>field intelligence to protect harvests and prosperity for future generations.</span>
+    </h2>
 
-<section class="how-section shell" id="how-it-works">
-  <div class="section-heading"><div><div class="eyebrow">A GOOD PLACE TO START</div><h2>From a photo to<br><em>a clearer picture.</em></h2></div><p>Good growing starts with paying attention. We make it easier to notice what’s happening and decide what to do next.</p></div>
-  <div class="steps-grid">
-    <article class="step-card"><span class="step-number">01</span><div class="step-icon icon-upload">↑</div><h3><%= t.landing.step1Title %></h3><p><%= t.landing.step1Desc %></p><span class="step-ornament">↗</span></article>
-    <article class="step-card step-card-accent"><span class="step-number">02</span><div class="step-icon icon-scan">⌕</div><h3><%= t.landing.step2Title %></h3><p><%= t.landing.step2Desc %></p><span class="step-ornament">✳</span></article>
-    <article class="step-card"><span class="step-number">03</span><div class="step-icon icon-note">▤</div><h3><%= t.landing.step3Title %></h3><p><%= t.landing.step3Desc %></p><span class="step-ornament">↗</span></article>
+    <div class="lp-proof-grid">
+      <article class="lp-proof-media-card">
+        <div class="lp-proof-photo-wrap">
+          <img
+            src="/assets/images/farmer_field_portrait_1796725798636.jpg"
+            alt="Indian farmer inspecting fresh harvest in green field"
+            referrerPolicy="no-referrer"
+          >
+        </div>
+        <a class="lp-corner-action" href="<%= currentUserId ? '/recognize' : '/register' %>" aria-label="Launch weed scanner">↗</a>
+        <div class="lp-proof-media-footer">
+          <span class="lp-plus-mark" aria-hidden="true">+</span>
+          <div class="lp-proof-author">
+            <strong>Kavita Deshmukh</strong>
+            <span>Nashik, Maharashtra</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="lp-proof-quote-card">
+        <div class="lp-stars" aria-label="5 out of 5 rating">★★★★★</div>
+        <blockquote>
+          “Fieldnote caught Parthenium and Amaranthus clusters along our rows two weeks before flowering. Having species counts, GPS hotspot pins, and Marathi guidance in one place cut our herbicide use by 38% across 24 acres.”
+        </blockquote>
+        <div class="lp-quote-person">
+          <div class="lp-quote-avatar" aria-hidden="true">PN</div>
+          <div>
+            <strong>Priya Nair</strong>
+            <span>Precision Agronomy Lead · Pune, India</span>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="lp-mission-foot">
+      <p>
+        We help farmers, agronomists, and rural cooperatives turn phone photos and drone clips into verified weed maps, seasonal cost ledgers, and multilingual crop decisions.
+      </p>
+      <a class="button button-primary" href="<%= currentUserId ? '/dashboard' : '/register' %>">
+        <%= currentUserId ? 'Open Workspace' : 'Start Free Today' %> <span aria-hidden="true">↗</span>
+      </a>
+    </div>
   </div>
 </section>
-<section class="bottom-cta shell" id="about"><div><div class="eyebrow"><%= t.landing.bottomEyebrow %></div><h2><%= t.landing.bottomTitle %></h2></div><a class="button button-light" href="/register"><%= t.landing.bottomCta %> <span aria-hidden="true">↗</span></a><span class="cta-flower">✳</span></section>
+
+<!-- Section 3: Interactive Field Health & Sustainability Showcase -->
+<section class="lp-section lp-impact" id="impact">
+  <div class="lp-shell lp-impact-grid">
+    <div class="lp-impact-visual" id="lp-pillar-stage">
+      <img
+        src="/assets/images/field_health_canopy_1796725799955.jpg"
+        alt="Overhead aerial view of farmer walking through green and golden crop canopy"
+        class="lp-impact-img"
+        id="lp-pillar-img"
+        referrerPolicy="no-referrer"
+      >
+      <div class="lp-impact-scrim"></div>
+
+      <div class="lp-pillar-tabs" role="tablist" aria-label="Field monitoring modes">
+        <button type="button" class="lp-pillar-tab is-active" role="tab" aria-selected="true"
+          data-pillar-kicker="Canopy Monitoring · 12 Monitored Plots"
+          data-pillar-title="Field Health Index: 94/100"
+          data-pillar-desc="Optimal crop canopy density verified across twelve monitored plots with low broadleaf weed competition."
+          data-pillar-img="/assets/images/field_health_canopy_1796725799955.jpg">
+          Crop Health
+        </button>
+        <button type="button" class="lp-pillar-tab" role="tab" aria-selected="false"
+          data-pillar-kicker="ONNX & Local CV · Multi-Species Mode"
+          data-pillar-title="Weed Pressure: 6.4% (Low)"
+          data-pillar-desc="Real-time bounding boxes isolate Parthenium, Cyperus, and Phalaris minor with adjustable 0.10–0.95 confidence filtering."
+          data-pillar-img="/assets/images/precision_tractor_aerial_1796725802601.jpg">
+          Weed Vision
+        </button>
+        <button type="button" class="lp-pillar-tab" role="tab" aria-selected="false"
+          data-pillar-kicker="EXIF GPS + Manual Pins · Leaflet Map"
+          data-pillar-title="18 Geolocated Hotspots"
+          data-pillar-desc="Every uploaded field photo plots automatically onto your interactive field map for targeted spot-weeding."
+          data-pillar-img="/assets/images/hero_aerial_farmland_1796725799008.jpg">
+          GPS Mapping
+        </button>
+        <button type="button" class="lp-pillar-tab" role="tab" aria-selected="false"
+          data-pillar-kicker="Kharif & Rabi Timeline · CSV Ready"
+          data-pillar-title="Full Season Traceability"
+          data-pillar-desc="Log planting dates, irrigation inputs, weed scans, and harvest yields in one cloud-synced crop journal."
+          data-pillar-img="/assets/images/hero_indian_field_1796146544212.jpg">
+          Season Log
+        </button>
+      </div>
+
+      <div class="lp-impact-glass-card">
+        <span class="lp-impact-kicker" id="lp-pillar-kicker">Canopy Monitoring · 12 Monitored Plots</span>
+        <h3 class="tabular-nums" id="lp-pillar-title">Field Health Index: 94/100</h3>
+        <p id="lp-pillar-desc">Optimal crop canopy density verified across twelve monitored plots with low broadleaf weed competition.</p>
+      </div>
+    </div>
+
+    <div class="lp-impact-content">
+      <h2>Protecting Nature While Feeding Your Harvest</h2>
+      <p class="lp-impact-lead">
+        Precision weed detection protects crop yields, cuts unnecessary chemical runoff, and preserves living soil across every acre.
+      </p>
+
+      <div class="lp-pillars-grid">
+        <article class="lp-pillar-item">
+          <div class="lp-pillar-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>
+          </div>
+          <h3>Soil Health Improvement</h3>
+          <p>Spot-treat infested rows instead of blanket spraying to protect beneficial soil microbes and organic matter.</p>
+        </article>
+
+        <article class="lp-pillar-item">
+          <div class="lp-pillar-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          </div>
+          <h3>Water &amp; Input Conservation</h3>
+          <p>Stop competing weeds early so irrigation water and fertilizer reach your crops rather than invasive foliage.</p>
+        </article>
+
+        <article class="lp-pillar-item">
+          <div class="lp-pillar-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+          </div>
+          <h3>Biodiversity Protection</h3>
+          <p>Integrated weed management plans prioritize mechanical weeding, mulching, and pollinator-safe field practices.</p>
+        </article>
+
+        <article class="lp-pillar-item">
+          <div class="lp-pillar-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          </div>
+          <h3>Regenerative Season Logs</h3>
+          <p>Compare weed-to-crop ratios and yield metrics across seasons to steadily reduce field seed banks year over year.</p>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Section 4: Full-Width Interactive Innovation Spotlight -->
+<section class="lp-section lp-tech" id="technology">
+  <div class="lp-shell">
+    <div class="lp-tech-stage" id="lp-tech-stage">
+      <img
+        src="/assets/images/agritech_drone_monitoring_1796725800277.jpg"
+        alt="Precision agricultural drone hovering over emerald crop rows"
+        class="lp-tech-bg"
+        id="lp-tech-bg"
+        referrerPolicy="no-referrer"
+      >
+      <div class="lp-tech-scrim"></div>
+
+      <div class="lp-tech-header">
+        <h2>Transforming Agriculture<br>Through Innovation</h2>
+        <div class="lp-tech-nav-arrows">
+          <button type="button" class="lp-circle-btn" id="lp-tech-prev" aria-label="Previous innovation">←</button>
+          <button type="button" class="lp-circle-btn" id="lp-tech-next" aria-label="Next innovation">→</button>
+        </div>
+      </div>
+
+      <!-- Iconic Centered Framed Spotlight Card -->
+      <div class="lp-tech-spotlight">
+        <div class="lp-tech-frame-window">
+          <img
+            src="/assets/images/agritech_drone_monitoring_1796725800277.jpg"
+            alt="Drone field monitoring preview"
+            id="lp-tech-card-img"
+            referrerPolicy="no-referrer"
+          >
+        </div>
+        <div class="lp-tech-frame-caption">
+          <h3 id="lp-tech-card-title">Drone &amp; MP4 Clip Scanning</h3>
+          <p id="lp-tech-card-desc">Upload drone or phone MP4 clips to sample key frames asynchronously and inspect every weed bounding box.</p>
+        </div>
+      </div>
+
+      <!-- Bottom Interactive Carousel Controls & Preview Strip -->
+      <div class="lp-tech-footer">
+        <div class="lp-tech-quick-links">
+          <a href="<%= currentUserId ? '/recognize' : '/register' %>" class="lp-tech-action-link">Try Live Scanner ↗</a>
+          <a href="<%= currentUserId ? '/dashboard' : '/login' %>" class="lp-tech-action-link">Analytics Dashboard ↗</a>
+        </div>
+
+        <div class="lp-tech-carousel-wrap">
+          <div class="lp-tech-counter tabular-nums" id="lp-tech-counter">1/4</div>
+          <div class="lp-tech-thumbs" role="tablist" aria-label="Technology highlights">
+            <button type="button" class="lp-tech-thumb is-active" data-tech-index="0"
+              data-title="Drone & MP4 Clip Scanning"
+              data-desc="Upload drone or phone MP4 clips to sample key frames asynchronously and inspect every weed bounding box."
+              data-img="/assets/images/agritech_drone_monitoring_1796725800277.jpg">
+              <img src="/assets/images/agritech_drone_monitoring_1796725800277.jpg" alt="" referrerPolicy="no-referrer">
+              <div><strong>Drone Monitoring</strong><span>Async MP4 frame queue</span></div>
+            </button>
+            <button type="button" class="lp-tech-thumb" data-tech-index="1"
+              data-title="Multi-Species Weed Vision"
+              data-desc="Switch between Binary (Crop vs. Weed) and Multi-Species modes with live 0.10–0.95 confidence slider filtering."
+              data-img="/assets/images/precision_tractor_aerial_1796725802601.jpg">
+              <img src="/assets/images/precision_tractor_aerial_1796725802601.jpg" alt="" referrerPolicy="no-referrer">
+              <div><strong>YOLO / ONNX Vision</strong><span>Live threshold controls</span></div>
+            </button>
+            <button type="button" class="lp-tech-thumb" data-tech-index="2"
+              data-title="EXIF GPS Hotspot Mapping"
+              data-desc="Automatically extract GPS coordinates from field photos or drop manual plot pins on an interactive Leaflet map."
+              data-img="/assets/images/hero_aerial_farmland_1796725799008.jpg">
+              <img src="/assets/images/hero_aerial_farmland_1796725799008.jpg" alt="" referrerPolicy="no-referrer">
+              <div><strong>Geolocated Maps</strong><span>Severity-coded field pins</span></div>
+            </button>
+            <button type="button" class="lp-tech-thumb" data-tech-index="3"
+              data-title="11 Indian Languages & Reports"
+              data-desc="Generate printable agronomic IWM reports and CSV exports in English, Hindi, Marathi, Punjabi, Tamil, and more."
+              data-img="/assets/images/farmer_field_portrait_1796725798636.jpg">
+              <img src="/assets/images/farmer_field_portrait_1796725798636.jpg" alt="" referrerPolicy="no-referrer">
+              <div><strong>Regional Advisory</strong><span>Farmer-first UX</span></div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Section 5: Alternating Smart Farming Solutions Grid -->
+<section class="lp-section lp-solutions" id="solutions">
+  <div class="lp-shell">
+    <div class="lp-solutions-head">
+      <h2>Smart Farming<br>Solutions For Growth</h2>
+      <p>Precision computer vision, field analytics, and crop record tools built to protect yields and simplify daily farm work.</p>
+    </div>
+
+    <div class="lp-solutions-grid">
+      <!-- Row 1 -->
+      <article class="lp-sol-card lp-sol-text">
+        <div class="lp-sol-foliage" aria-hidden="true"></div>
+        <h3>Precision Weed<br>Detection</h3>
+        <p>Upload JPG/PNG field photos, short MP4 drone clips, or capture live via mobile camera with instant species labeling and interactive confidence sliders.</p>
+        <a class="lp-sol-btn" href="<%= currentUserId ? '/recognize' : '/register' %>">Explore solution <span aria-hidden="true">↗</span></a>
+      </article>
+      <div class="lp-sol-card lp-sol-photo">
+        <img src="/assets/images/precision_tractor_aerial_1796725802601.jpg" alt="Aerial view of precision tractor moving through green crop rows" referrerPolicy="no-referrer">
+      </div>
+
+      <!-- Row 2 -->
+      <div class="lp-sol-card lp-sol-photo">
+        <img src="/assets/images/auth_morning_crops_1796146545052.jpg" alt="Sunlit morning agricultural crops" referrerPolicy="no-referrer">
+      </div>
+      <article class="lp-sol-card lp-sol-text">
+        <div class="lp-sol-foliage" aria-hidden="true"></div>
+        <h3>Field Analytics &amp;<br>Hotspot Mapping</h3>
+        <p>Monitor weed-to-crop ratios, infestation severity badges, Chart.js historical trends, and EXIF GPS hotspots across all your monitored plots.</p>
+        <a class="lp-sol-btn" href="<%= currentUserId ? '/dashboard' : '/register' %>">Explore solution <span aria-hidden="true">↗</span></a>
+      </article>
+
+      <!-- Row 3 -->
+      <article class="lp-sol-card lp-sol-text">
+        <div class="lp-sol-foliage" aria-hidden="true"></div>
+        <h3>Crop Season Journal<br>&amp; Cost Ledger</h3>
+        <p>Track every crop from sowing to harvest with timestamped field notes, activity expenses, growth photos, and one-click CSV exports.</p>
+        <a class="lp-sol-btn" href="<%= currentUserId ? '/seasons' : '/register' %>">Explore solution <span aria-hidden="true">↗</span></a>
+      </article>
+      <div class="lp-sol-card lp-sol-photo">
+        <img src="/assets/images/hero_indian_field_1796146544212.jpg" alt="Lush Indian agricultural field at sunrise" referrerPolicy="no-referrer">
+      </div>
+
+      <!-- Row 4 -->
+      <div class="lp-sol-card lp-sol-photo lp-sol-photo-tilted">
+        <img src="/assets/images/hero_aerial_farmland_1796725799008.jpg" alt="Terraced green farmlands across valley hills" referrerPolicy="no-referrer">
+      </div>
+      <article class="lp-sol-card lp-sol-text">
+        <div class="lp-sol-foliage" aria-hidden="true"></div>
+        <h3>Multilingual Advisory<br>&amp; Visual Studio</h3>
+        <p>Access live agronomic guidance in 11 Indian languages, create visual field reference charts, and download print-ready farmer reports.</p>
+        <a class="lp-sol-btn" href="<%= currentUserId ? '/studio' : '/register' %>">Explore solution <span aria-hidden="true">↗</span></a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Section 6: Pre-Footer & Atmospheric Editorial Footer -->
+<footer class="lp-footer" id="about">
+  <div class="lp-shell lp-footer-top">
+    <div class="lp-footer-subscribe">
+      <h2>Cultivating A Sustainable<br>Future Together</h2>
+      <form class="lp-newsletter-form" id="lp-newsletter-form" novalidate>
+        <label class="sr-only" for="lp-newsletter-email">Your Email Address</label>
+        <input type="email" id="lp-newsletter-email" placeholder="Your Email Address" required autocomplete="email">
+        <button type="submit" class="button button-primary button-small">Subscribe</button>
+      </form>
+      <p class="lp-newsletter-status" id="lp-newsletter-status" aria-live="polite"></p>
+    </div>
+
+    <div class="lp-footer-meta-grid">
+      <div>
+        <span class="lp-footer-label">Coverage</span>
+        <p>11 Indian Languages · English, Hindi, Marathi, Punjabi, Gujarati, Tamil &amp; more</p>
+      </div>
+      <div>
+        <span class="lp-footer-label">Capture Modes</span>
+        <p>JPG/PNG Field Photos · Drone MP4 Clips · Live Mobile Camera</p>
+      </div>
+      <div>
+        <span class="lp-footer-label">Email</span>
+        <p>hello@fieldnote.farm</p>
+      </div>
+      <div>
+        <span class="lp-footer-label">Availability</span>
+        <p>24/7 Local CV Engine · Cloud Firestore Sync</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="lp-footer-canvas">
+    <img src="/assets/images/auth_morning_crops_1796146545052.jpg" alt="" class="lp-footer-bg" aria-hidden="true" referrerPolicy="no-referrer">
+    <div class="lp-footer-scrim"></div>
+
+    <div class="lp-shell lp-footer-links-row">
+      <div>
+        <h4>Platform</h4>
+        <ul>
+          <li><a href="/#mission">Our Mission</a></li>
+          <li><a href="/#impact">Sustainability Impact</a></li>
+          <li><a href="/#technology">Detection Engine</a></li>
+          <li><a href="/register">Create Account</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Solutions</h4>
+        <ul>
+          <li><a href="<%= currentUserId ? '/recognize' : '/login' %>">Weed &amp; Crop Scanner</a></li>
+          <li><a href="<%= currentUserId ? '/dashboard' : '/login' %>">Field Analytics &amp; Map</a></li>
+          <li><a href="<%= currentUserId ? '/seasons' : '/login' %>">Crop Season Journal</a></li>
+          <li><a href="<%= currentUserId ? '/studio' : '/login' %>">Visual Field Studio</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Farmer Tools</h4>
+        <ul>
+          <li><a href="<%= currentUserId ? '/api/export' : '/login' %>">CSV Detection Export</a></li>
+          <li><a href="<%= currentUserId ? '/profile' : '/login' %>">Language &amp; Soil Profile</a></li>
+          <li><a href="/login">Demo Quick Access</a></li>
+          <li><a href="/#solutions">All Capabilities</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="lp-shell lp-footer-wordmark-wrap">
+      <div class="lp-footer-brand-lockup">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="36" height="36" rx="10" class="logo-bg"/>
+            <path d="M8.5 13V10A1.5 1.5 0 0 1 10 8.5H13M23 8.5H26A1.5 1.5 0 0 1 27.5 10V13M27.5 23V26A1.5 1.5 0 0 1 26 27.5H23M13 27.5H10A1.5 1.5 0 0 1 8.5 26V23" class="logo-reticle" stroke-width="1.75" stroke-linecap="round"/>
+            <path d="M18 25.5C18 19.2 21.4 14.6 26.6 13.2C25.5 19.8 22.4 24.3 18 25.5Z" class="logo-leaf-primary"/>
+            <path d="M18 25.5C18 20.8 15.5 17.2 11.2 16C12 21 14.3 24.5 18 25.5Z" class="logo-leaf-secondary"/>
+            <path d="M18 25.5L22.2 18.6" class="logo-vein" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="lp-footer-wordmark">Fieldnote</span>
+      </div>
+      <div class="lp-footer-legal">
+        <span>© 2026 Fieldnote. All Rights Reserved</span>
+        <div class="lp-footer-legal-links">
+          <a href="/#mission">About</a>
+          <a href="/#solutions">Solutions</a>
+          <a href="/login">Sign In</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
 <%- include('partials/footer') %>

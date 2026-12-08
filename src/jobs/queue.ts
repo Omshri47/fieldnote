@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { DetectionMode, WeedDetectionBox } from "../cv/detector.js";
+import type { DetectionMode, WeedDetectionBox } from "../cv/detector.ts";
 
 export type AsyncJobStatus = "queued" | "processing" | "completed" | "failed";
 
