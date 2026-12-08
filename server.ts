@@ -1654,6 +1654,15 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.get("/api/health", (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    runtime: process.env.VERCEL ? "vercel" : "node",
+    viewsReady: fs.existsSync(resolveProjectPath("views", "landing.ejs")),
+    staticReady: fs.existsSync(resolveProjectPath("static", "styles.css")),
+  });
+});
+
 app.get("/", (_req: Request, res: Response) => {
   res.render("landing");
 });

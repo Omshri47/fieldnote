@@ -1,16 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "version": 2,
   "functions": {
-    "api/index.ts": {
+    "server.ts": {
       "maxDuration": 30,
       "includeFiles": "{views/**,static/**,src/assets/**,public/**,firebase-applet-config.json}"
     }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/api/index"
-    }
-  ]
+  }
 }
