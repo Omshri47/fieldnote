@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import bcrypt from "bcryptjs";
+import ejs from "ejs";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import { getApp, getApps, initializeApp } from "firebase-admin/app";
@@ -210,8 +211,21 @@ interface SessionRequest extends Request {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function resolveProjectPath(...segments: string[]): string {
+  const fromDirname = path.join(__dirname, ...segments);
+  if (fs.existsSync(fromDirname)) return fromDirname;
+  return path.join(process.cwd(), ...segments);
+}
+
 const PORT = Number(process.env.PORT || 3000);
-const SESSION_SECRET = process.env.SECRET_KEY || crypto.randomBytes(32).toString("hex");
+const SESSION_SECRET =
+  process.env.SECRET_KEY ||
+  (process.env.VERCEL
+    ? crypto
+        .createHash("sha256")
+        .update(process.env.VERCEL_PROJECT_ID || process.env.VERCEL_URL || "fieldnote-vercel-session")
+        .digest("hex")
+    : crypto.randomBytes(32).toString("hex"));
 const SESSION_COOKIE_NAME = "fieldnote_sid";
 const LANG_COOKIE_NAME = "fieldnote_lang";
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
@@ -233,7 +247,7 @@ const ENTRY_TYPES: Record<string, string> = {
 
 // Load Firebase config if provisioned
 function loadFirebaseConfig(): FirebasePublicConfig | null {
-  const configPath = path.join(__dirname, "firebase-applet-config.json");
+  const configPath = resolveProjectPath("firebase-applet-config.json");
   try {
     if (!fs.existsSync(configPath)) return null;
     const raw = JSON.parse(fs.readFileSync(configPath, "utf-8")) as Partial<FirebasePublicConfig>;
@@ -259,11 +273,16 @@ function loadFirebaseConfig(): FirebasePublicConfig | null {
 }
 
 const firebaseClientConfig = loadFirebaseConfig();
-const firebaseAdminApp = firebaseClientConfig
-  ? getApps().length > 0
-    ? getApp()
-    : initializeApp({ projectId: firebaseClientConfig.projectId })
-  : null;
+const firebaseAdminApp = (() => {
+  if (!firebaseClientConfig) return null;
+  try {
+    return getApps().length > 0
+      ? getApp()
+      : initializeApp({ projectId: firebaseClientConfig.projectId });
+  } catch {
+    return null;
+  }
+})();
 
 // In-memory data stores
 let nextUserId = 1;
@@ -342,7 +361,7 @@ function seedDemoData(): void {
   };
   cropSeasons.push(completedSeason);
 
-  const sampleImagePath = path.join(__dirname, "static", "notebook-weed-example.jpg");
+  const sampleImagePath = resolveProjectPath("static", "notebook-weed-example.jpg");
   let sampleImageKey = "";
   if (fs.existsSync(sampleImagePath)) {
     sampleImageKey = "demo_sample_scan.jpg";
@@ -1568,12 +1587,13 @@ const upload = multer({
 
 const app = express();
 app.set("trust proxy", 1);
+app.engine("ejs", ejs.renderFile);
 app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "views"));
+app.set("views", resolveProjectPath("views"));
 
-app.use("/static", express.static(path.join(__dirname, "static")));
-app.use("/assets/aistudio", express.static(path.join(__dirname, "public", "assets", "aistudio")));
-app.use("/assets", express.static(path.join(__dirname, "src", "assets")));
+app.use("/static", express.static(resolveProjectPath("static")));
+app.use("/assets/aistudio", express.static(resolveProjectPath("public", "assets", "aistudio")));
+app.use("/assets", express.static(resolveProjectPath("src", "assets")));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 app.use(express.json({ limit: "25mb" }));
 
@@ -3505,6 +3525,10 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
   next(err);
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Fieldnote server listening on http://0.0.0.0:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Fieldnote server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+export default app;
